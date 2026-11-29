@@ -128,6 +128,25 @@ describe("computeMetrics", () => {
       longestWaitDays: 20,
     });
   });
+
+  it("attaches progressive breakdown only when banked or hybrid resets exist", () => {
+    const resets: ResetRecord[] = [
+      { ...makeReset("1001", "2026-11-01T12:00:00.000Z"), kind: "regular" },
+      { ...makeReset("1002", "2026-11-10T12:00:00.000Z"), kind: "banked" },
+      { ...makeReset("1003", "2026-11-20T12:00:00.000Z"), kind: "both" },
+    ];
+
+    expect(computeMetrics(resets, now)).toEqual({
+      total: 3,
+      avgIntervalDays: 9.5,
+      longestWaitDays: 10,
+      breakdown: {
+        regular: 1,
+        banked: 1,
+        both: 1,
+      },
+    });
+  });
 });
 
 describe("sortResetsDescending & computeFeedIntervals", () => {

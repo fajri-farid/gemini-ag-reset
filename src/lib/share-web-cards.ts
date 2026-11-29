@@ -8,6 +8,11 @@ import {
 } from "./datetime";
 import { buildDynamicHeatmap } from "./heatmap";
 import { getDictionary } from "./i18n";
+import {
+  formatResetKindLabel,
+  formatResetPlanBadge,
+  normalizeResetKind,
+} from "./reset-meta";
 import { wrapTextLines } from "./share-card-layout";
 import {
   SHARE_CARD_DIMENSIONS,
@@ -63,6 +68,8 @@ const COLORS = {
   heatmapEmptyBorder: "#D6CFC0",
   geminiBlue: "#2563EB",
   geminiViolet: "#7C3AED",
+  bankedTint: "#F5F3FF",
+  planPill: "#FEF3C7",
   xVerifiedBlue: "#1D9BF0",
 } as const;
 
@@ -405,8 +412,67 @@ function drawMetricsRow(
 
     ctx.fillStyle = item.accent;
     ctx.font = `800 46px ${sans}`;
-    ctx.fillText(item.value, cx + 24, y + 54);
+    ctx.fillText(item.value, cx + 24, y + (index === 0 && metrics.breakdown ? 46 : 54));
+
+    if (index === 0 && metrics.breakdown) {
+      const b = metrics.breakdown;
+      const parts = [
+        `${b.regular} ${locale === "id" ? "reg" : "reg"}`,
+        ...(b.banked > 0 ? [`${b.banked} banked`] : []),
+        ...(b.both > 0 ? [`${b.both} ${locale === "id" ? "keduanya" : "hybrid"}`] : []),
+      ];
+      ctx.fillStyle = COLORS.inkMuted;
+      ctx.font = `700 13px ${mono}`;
+      ctx.fillText(parts.join(" · "), cx + 24, y + 100);
+    }
   });
+}
+
+function drawDiagonalHeatmapCell(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  radius: number,
+  strokeWidth: number,
+) {
+  ctx.save();
+  roundedRectPath(ctx, x, y, size, size, radius);
+  ctx.clip();
+
+  // Top-left triangle: Gemini Blue (Regular)
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + size, y);
+  ctx.lineTo(x, y + size);
+  ctx.closePath();
+  ctx.fillStyle = COLORS.geminiBlue;
+  ctx.fill();
+
+  // Bottom-right triangle: Spark Violet (Banked)
+  ctx.beginPath();
+  ctx.moveTo(x + size, y);
+  ctx.lineTo(x + size, y + size);
+  ctx.lineTo(x, y + size);
+  ctx.closePath();
+  ctx.fillStyle = COLORS.geminiViolet;
+  ctx.fill();
+
+  // Crisp Neo-Brutalist diagonal divider
+  ctx.beginPath();
+  ctx.moveTo(x + size, y);
+  ctx.lineTo(x, y + size);
+  ctx.strokeStyle = COLORS.ink;
+  ctx.lineWidth = Math.max(1.5, strokeWidth * 0.8);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  roundedRectPath(ctx, x, y, size, size, radius);
+  ctx.lineWidth = strokeWidth;
+  ctx.strokeStyle = COLORS.ink;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawHeatmapCard(
@@ -448,44 +514,77 @@ function drawHeatmapCard(
   const headerY = y + 28;
   const title = locale === "id" ? "RIWAYAT RESET" : "RESET HISTORY";
   const noResetLegend = locale === "id" ? "Tidak ada" : "No reset";
-  const resetLegend = "Reset";
+  const showBanked = heatmap.hasBankedResets;
+  const resetLegend = showBanked ? (locale === "id" ? "Reguler" : "Regular") : "Reset";
+  const bankedLegend = "Banked";
+  const bothLegend = locale === "id" ? "Keduanya" : "Both";
 
   ctx.textBaseline = "middle";
   ctx.fillStyle = COLORS.ink;
   ctx.font = `700 15px ${mono}`;
   ctx.fillText(title, x + padX, headerY);
 
-  // Clean 2-item legend on right
+  // Progressive legend on right
   ctx.font = `700 13px ${mono}`;
-  const noResetW = ctx.measureText(noResetLegend).width;
-  const resetW = ctx.measureText(resetLegend).width;
+  let legendRightX = x + w - padX;
 
-  const noResetTextX = x + w - padX - noResetW;
-  ctx.fillStyle = COLORS.inkMuted;
-  ctx.fillText(noResetLegend, noResetTextX, headerY);
-  drawPanel(ctx, {
-    x: noResetTextX - 22,
-    y: headerY - 8,
-    w: 16,
-    h: 16,
-    r: 4,
-    fill: COLORS.heatmapEmpty,
-    stroke: COLORS.heatmapEmptyBorder,
-    strokeWidth: 1.8,
+  const drawLegendItem = (
+    label: string,
+    drawSwatch: (sx: number, sy: number) => void,
+  ) => {
+    const labelW = ctx.measureText(label).width;
+    const textX = legendRightX - labelW;
+    ctx.fillStyle = COLORS.inkMuted;
+    ctx.fillText(label, textX, headerY);
+    drawSwatch(textX - 22, headerY - 8);
+    legendRightX = textX - 34;
+  };
+
+  drawLegendItem(noResetLegend, (sx, sy) => {
+    drawPanel(ctx, {
+      x: sx,
+      y: sy,
+      w: 16,
+      h: 16,
+      r: 4,
+      fill: COLORS.heatmapEmpty,
+      stroke: COLORS.heatmapEmptyBorder,
+      strokeWidth: 1.8,
+    });
   });
 
-  const resetTextX = noResetTextX - 36 - resetW;
-  ctx.fillStyle = COLORS.inkMuted;
-  ctx.fillText(resetLegend, resetTextX, headerY);
-  drawPanel(ctx, {
-    x: resetTextX - 22,
-    y: headerY - 8,
-    w: 16,
-    h: 16,
-    r: 4,
-    fill: COLORS.geminiBlue,
-    stroke: COLORS.ink,
-    strokeWidth: 2,
+  if (heatmap.hasBothCells) {
+    drawLegendItem(bothLegend, (sx, sy) => {
+      drawDiagonalHeatmapCell(ctx, sx, sy, 16, 4, 2);
+    });
+  }
+
+  if (heatmap.hasBankedCells) {
+    drawLegendItem(bankedLegend, (sx, sy) => {
+      drawPanel(ctx, {
+        x: sx,
+        y: sy,
+        w: 16,
+        h: 16,
+        r: 4,
+        fill: COLORS.geminiViolet,
+        stroke: COLORS.ink,
+        strokeWidth: 2,
+      });
+    });
+  }
+
+  drawLegendItem(resetLegend, (sx, sy) => {
+    drawPanel(ctx, {
+      x: sx,
+      y: sy,
+      w: 16,
+      h: 16,
+      r: 4,
+      fill: COLORS.geminiBlue,
+      stroke: COLORS.ink,
+      strokeWidth: 2,
+    });
   });
 
   // Dense GitHub-style 24-week grid centered cleanly inside the card
@@ -541,7 +640,21 @@ function drawHeatmapCard(
       let alpha = 0.5;
 
       if (isHighlighted || cell.hasReset) {
-        fill = COLORS.geminiBlue;
+        if (cell.visualKind === "both") {
+          drawDiagonalHeatmapCell(
+            ctx,
+            colX,
+            cy,
+            cellSize,
+            6,
+            isHighlighted ? 2.6 : 2,
+          );
+          return;
+        }
+        fill =
+          cell.visualKind === "banked"
+            ? COLORS.geminiViolet
+            : COLORS.geminiBlue;
         stroke = COLORS.ink;
         strokeWidth = isHighlighted ? 2.6 : 2;
         alpha = 1;
@@ -834,10 +947,61 @@ export async function drawShareWebCard(
   ctx.font = `800 15px ${mono}`;
   ctx.fillText(resetDateLabel, colX + 6 + tagBoxW / 2, pillY + pillH / 2 + 0.5);
 
+  const resetKind = normalizeResetKind(input.reset?.kind);
+  const planBadge = formatResetPlanBadge(input.reset?.plans, input.locale);
+
   ctx.textAlign = "left";
   ctx.fillStyle = COLORS.ink;
   ctx.font = `700 19px ${mono}`;
   ctx.fillText(resetDateValue, colX + 6 + tagBoxW + 16, pillY + pillH / 2 + 0.5);
+
+  let extraBadgeX = colX + pillW + 14;
+  if (input.reset && resetKind !== "regular") {
+    const kindLabel = formatResetKindLabel(resetKind, input.locale).toUpperCase();
+    ctx.font = `800 14px ${mono}`;
+    const kindW = Math.ceil(ctx.measureText(kindLabel).width + 26);
+    if (extraBadgeX + kindW <= colX + colW) {
+      drawPanel(ctx, {
+        x: extraBadgeX,
+        y: pillY + 4,
+        w: kindW,
+        h: pillH - 8,
+        r: 12,
+        fill: resetKind === "both" ? COLORS.geminiViolet : COLORS.bankedTint,
+        stroke: COLORS.ink,
+        strokeWidth: 3,
+        shadow: 4,
+      });
+      ctx.fillStyle = resetKind === "both" ? COLORS.surface : COLORS.geminiViolet;
+      ctx.textAlign = "center";
+      ctx.fillText(kindLabel, extraBadgeX + kindW / 2, pillY + pillH / 2 + 0.5);
+      ctx.textAlign = "left";
+      extraBadgeX += kindW + 10;
+    }
+  }
+
+  if (input.reset && planBadge) {
+    const planLabel = planBadge.toUpperCase();
+    ctx.font = `800 14px ${mono}`;
+    const planW = Math.ceil(ctx.measureText(planLabel).width + 26);
+    if (extraBadgeX + planW <= colX + colW) {
+      drawPanel(ctx, {
+        x: extraBadgeX,
+        y: pillY + 4,
+        w: planW,
+        h: pillH - 8,
+        r: 12,
+        fill: COLORS.planPill,
+        stroke: COLORS.ink,
+        strokeWidth: 3,
+        shadow: 4,
+      });
+      ctx.fillStyle = COLORS.ink;
+      ctx.textAlign = "center";
+      ctx.fillText(planLabel, extraBadgeX + planW / 2, pillY + pillH / 2 + 0.5);
+      ctx.textAlign = "left";
+    }
+  }
   ctx.textBaseline = "top";
 
   // 3 Concise Metrics

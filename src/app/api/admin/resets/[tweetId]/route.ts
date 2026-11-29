@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { normalizeResetKind, normalizeResetPlans } from "@/lib/reset-meta";
 import { verifyAdminRequest } from "@/lib/server/admin-auth";
 import { revalidatePublicResets } from "@/lib/server/public-data";
 import { getResetRepository } from "@/lib/server/reset-repository";
@@ -8,6 +9,8 @@ const UpdateResetSchema = z
   .object({
     tweetText: z.string().trim().min(1).max(4000).optional(),
     summary: z.string().trim().max(300).nullable().optional(),
+    kind: z.enum(["regular", "banked", "both"]).optional(),
+    plans: z.array(z.string().trim().min(1).max(24)).max(5).optional(),
     resetAt: z
       .string()
       .trim()
@@ -21,6 +24,8 @@ const UpdateResetSchema = z
     (data) =>
       data.tweetText !== undefined ||
       data.summary !== undefined ||
+      data.kind !== undefined ||
+      data.plans !== undefined ||
       data.resetAt !== undefined,
     "At least one field must be provided.",
   );
@@ -67,6 +72,12 @@ export async function PATCH(
       : {}),
     ...(parsed.data.summary !== undefined
       ? { summary: parsed.data.summary?.trim() || null }
+      : {}),
+    ...(parsed.data.kind !== undefined
+      ? { kind: normalizeResetKind(parsed.data.kind) }
+      : {}),
+    ...(parsed.data.plans !== undefined
+      ? { plans: normalizeResetPlans(parsed.data.plans) }
       : {}),
     ...(parsed.data.resetAt !== undefined
       ? { resetAt: new Date(parsed.data.resetAt).toISOString() }

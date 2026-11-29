@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { formatGapBadge, formatTimestamp } from "@/lib/datetime";
 import type { Dictionary } from "@/lib/i18n";
 import type { Locale, ResetFeedItem, ResetFeedPage } from "@/lib/types";
+import { ResetKindBadge, ResetPlanBadge } from "./ResetMetaBadges";
 
 interface ResetAnnouncementsFeedProps {
   initialPage: ResetFeedPage;
@@ -107,6 +108,8 @@ export function ResetAnnouncementsFeed({
                         </span>
                       </span>
                     )}
+                    <ResetKindBadge kind={item.kind} locale={locale} />
+                    <ResetPlanBadge plans={item.plans} locale={locale} />
                   </div>
 
                   <div className="flex items-center gap-3">

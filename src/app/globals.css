@@ -13,6 +13,8 @@
   --color-gemini-sky: #4285f4;
   --color-gemini-violet: #7c3aed;
   --color-gemini-tint: #eff6ff;
+  --color-banked-tint: #f5f3ff;
+  --color-plan-pill: #fef3c7;
   --color-reset-live: #10b981;
   --color-reset-live-bg: #ecfdf5;
   --color-danger: #dc2626;
@@ -157,6 +159,33 @@
       transparent 1px
     );
     background-size: 16px 16px;
+  }
+
+  .heatmap-cell-both {
+    background: linear-gradient(
+      135deg,
+      var(--color-gemini-blue) 47%,
+      var(--color-ink) 0 53%,
+      var(--color-gemini-violet) 0
+    );
+  }
+
+  .badge-reset-both {
+    background: linear-gradient(
+      135deg,
+      var(--color-gemini-blue),
+      var(--color-gemini-violet)
+    );
+  }
+
+  @supports (background: linear-gradient(in oklch, white, black)) {
+    .badge-reset-both {
+      background: linear-gradient(
+        135deg in oklch,
+        var(--color-gemini-blue),
+        var(--color-gemini-violet)
+      );
+    }
   }
 
   .note-lined-paper {

@@ -2,7 +2,16 @@
 
 import { siteConfig } from "@/config/site";
 import { formatTimestamp } from "./datetime";
-import { ANNOUNCEMENT_PLATFORM, type ResetDesign } from "./reset-announcement";
+import {
+  ANNOUNCEMENT_PLATFORM,
+  getAnnouncementCopy,
+  type ResetDesign,
+} from "./reset-announcement";
+import {
+  formatResetKindLabel,
+  formatResetPlanBadge,
+  normalizeResetKind,
+} from "./reset-meta";
 import { wrapTextLines } from "./share-card-layout";
 import {
   SHARE_CARD_DIMENSIONS,
@@ -21,7 +30,10 @@ const COLORS = {
   paper: "#FDF8EE",
   surface: "#FFFFFF",
   geminiBlue: "#2563EB",
+  geminiViolet: "#7C3AED",
   geminiTint: "#EFF6FF",
+  bankedTint: "#F5F3FF",
+  planPill: "#FEF3C7",
   xVerifiedBlue: "#1D9BF0",
 } as const;
 
@@ -283,6 +295,17 @@ export async function drawResetAnnouncement(
   const mono = monoVar ? `${monoVar}, ui-monospace, monospace` : "monospace";
 
   const demo = !reset;
+  const resetKind = normalizeResetKind(reset?.kind);
+  const planBadge = formatResetPlanBadge(reset?.plans, locale);
+  const announcementCopy = getAnnouncementCopy(resetKind, locale, design);
+  const accentColor =
+    resetKind === "banked" || resetKind === "both"
+      ? COLORS.geminiViolet
+      : COLORS.geminiBlue;
+  const bgTint =
+    resetKind === "banked" || resetKind === "both"
+      ? COLORS.bankedTint
+      : COLORS.geminiTint;
   const date = formatTimestamp(
     reset?.resetAt ?? DEMO_RESET_AT,
     locale,
@@ -290,8 +313,8 @@ export async function drawResetAnnouncement(
   );
   const displayHost = getSiteDisplayHost();
 
-  // 1. Clean flat Gemini Tint background
-  ctx.fillStyle = COLORS.geminiTint;
+  // 1. Clean flat tinted background
+  ctx.fillStyle = bgTint;
   ctx.fillRect(0, 0, width, height);
 
   const colX = 68;
@@ -301,7 +324,7 @@ export async function drawResetAnnouncement(
   const heroY = 148;
   const platformY = heroY + 48;
   const headlineTop = platformY + 46;
-  const headline = design.headline[locale];
+  const headline = announcementCopy.headline;
   const title = fitHeadline(ctx, headline, colW - 108, sans);
   const ctaY = headlineTop + title.height + 48;
   const ctaH = 108;
@@ -395,9 +418,59 @@ export async function drawResetAnnouncement(
     shadow: 10,
   });
 
-  ctx.fillStyle = COLORS.geminiBlue;
+  ctx.fillStyle = accentColor;
   ctx.font = `700 22px ${mono}`;
-  ctx.fillText(ANNOUNCEMENT_PLATFORM.toUpperCase(), contentX, platformY);
+  const platformText = ANNOUNCEMENT_PLATFORM.toUpperCase();
+  ctx.fillText(platformText, contentX, platformY);
+
+  let metaCursorX = contentX + Math.ceil(ctx.measureText(platformText).width) + 18;
+  const badgeH = 34;
+  const badgeY = platformY - 6;
+
+  if (resetKind !== "regular") {
+    const kindText = formatResetKindLabel(resetKind, locale).toUpperCase();
+    ctx.font = `700 16px ${mono}`;
+    const kindW = Math.ceil(ctx.measureText(kindText).width + 26);
+    drawPanel(ctx, {
+      x: metaCursorX,
+      y: badgeY,
+      w: kindW,
+      h: badgeH,
+      r: 8,
+      fill: resetKind === "both" ? COLORS.geminiViolet : COLORS.bankedTint,
+      stroke: COLORS.ink,
+      strokeWidth: 2.5,
+    });
+    ctx.fillStyle = resetKind === "both" ? COLORS.surface : COLORS.geminiViolet;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(kindText, metaCursorX + kindW / 2, badgeY + badgeH / 2 + 1);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    metaCursorX += kindW + 12;
+  }
+
+  if (planBadge) {
+    const planText = planBadge.toUpperCase();
+    ctx.font = `700 16px ${mono}`;
+    const planW = Math.ceil(ctx.measureText(planText).width + 26);
+    drawPanel(ctx, {
+      x: metaCursorX,
+      y: badgeY,
+      w: planW,
+      h: badgeH,
+      r: 8,
+      fill: COLORS.planPill,
+      stroke: COLORS.ink,
+      strokeWidth: 2.5,
+    });
+    ctx.fillStyle = COLORS.ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(planText, metaCursorX + planW / 2, badgeY + badgeH / 2 + 1);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+  }
 
   ctx.fillStyle = COLORS.ink;
   ctx.font = title.font;
@@ -406,20 +479,27 @@ export async function drawResetAnnouncement(
     ctx.fillText(line, contentX, headlineTop + title.ascent + index * title.lineHeight);
   });
 
-  const ctaLabel = design.cta[locale].toUpperCase();
+  const ctaLabel = announcementCopy.cta.toUpperCase();
   ctx.font = `800 44px ${mono}`;
   const ctaW = Math.ceil(ctx.measureText(ctaLabel).width + 88);
-  drawPanel(ctx, {
-    x: contentX,
-    y: ctaY,
-    w: ctaW,
-    h: ctaH,
-    r: 18,
-    fill: COLORS.geminiBlue,
-    stroke: COLORS.ink,
-    strokeWidth: 4,
-    shadow: 9,
-  });
+  let ctaFill: string | CanvasGradient = accentColor;
+  if (resetKind === "both") {
+    const grad = ctx.createLinearGradient(contentX, ctaY, contentX + ctaW, ctaY + ctaH);
+    grad.addColorStop(0, COLORS.geminiBlue);
+    grad.addColorStop(1, COLORS.geminiViolet);
+    ctaFill = grad;
+  }
+  ctx.save();
+  roundedRectPath(ctx, contentX + 9, ctaY + 9, ctaW, ctaH, 18);
+  ctx.fillStyle = COLORS.ink;
+  ctx.fill();
+  roundedRectPath(ctx, contentX, ctaY, ctaW, ctaH, 18);
+  ctx.fillStyle = ctaFill;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = COLORS.ink;
+  ctx.stroke();
+  ctx.restore();
   ctx.fillStyle = COLORS.surface;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

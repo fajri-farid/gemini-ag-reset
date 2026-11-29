@@ -16,8 +16,16 @@ import {
   type UpdateManualResetInput,
 } from "@/lib/admin-api";
 import { formatTimestamp } from "@/lib/datetime";
+import {
+  formatResetKindLabel,
+  formatResetPlanBadge,
+  formatSinglePlanName,
+  KNOWN_RESET_PLANS,
+  normalizeResetKind,
+  normalizeResetPlans,
+} from "@/lib/reset-meta";
 import { extractTweetIdFromUrl } from "@/lib/tweet-url";
-import type { ResetRecord } from "@/lib/types";
+import type { ResetKind, ResetRecord } from "@/lib/types";
 
 interface AdminResetsManagerProps {
   resets: ResetRecord[];
@@ -66,6 +74,9 @@ export function AdminResetsManager({
   );
   const [tweetText, setTweetText] = useState("");
   const [summary, setSummary] = useState("");
+  const [kind, setKind] = useState<ResetKind>("regular");
+  const [plans, setPlans] = useState<string[]>([]);
+  const [customPlanInput, setCustomPlanInput] = useState("");
   const [sendPush, setSendPush] = useState(false);
 
   const [touched, setTouched] = useState<TouchedFields>(INITIAL_TOUCHED);
@@ -111,6 +122,9 @@ export function AdminResetsManager({
     setResetAtLocal(isoToDatetimeLocalValue(new Date().toISOString()));
     setTweetText("");
     setSummary("");
+    setKind("regular");
+    setPlans([]);
+    setCustomPlanInput("");
     setSendPush(false);
     setTouched(INITIAL_TOUCHED);
     setSubmitted(false);
@@ -123,9 +137,27 @@ export function AdminResetsManager({
     setResetAtLocal(isoToDatetimeLocalValue(record.resetAt));
     setTweetText(record.tweetText);
     setSummary(record.summary ?? "");
+    setKind(normalizeResetKind(record.kind));
+    setPlans(normalizeResetPlans(record.plans));
+    setCustomPlanInput("");
     setTouched(INITIAL_TOUCHED);
     setSubmitted(false);
     setFormError(null);
+  };
+
+  const togglePlan = (plan: string) => {
+    setPlans((current) => {
+      if (current.includes(plan)) {
+        return current.filter((item) => item !== plan);
+      }
+      return normalizeResetPlans([...current, plan]);
+    });
+  };
+
+  const handleAddCustomPlan = () => {
+    const normalized = normalizeResetPlans([...plans, customPlanInput]);
+    setPlans(normalized);
+    setCustomPlanInput("");
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -137,6 +169,10 @@ export function AdminResetsManager({
       return;
     }
 
+    const finalPlans = customPlanInput.trim()
+      ? normalizeResetPlans([...plans, customPlanInput])
+      : normalizeResetPlans(plans);
+
     setIsSubmitting(true);
     try {
       if (editingTweetId) {
@@ -144,6 +180,8 @@ export function AdminResetsManager({
           tweetText: trimmedTweetText,
           summary: summary.trim() || null,
           resetAt: parsedResetAtIso,
+          kind,
+          plans: finalPlans,
         });
       } else {
         await onCreateReset({
@@ -151,6 +189,8 @@ export function AdminResetsManager({
           tweetText: trimmedTweetText,
           summary: summary.trim() || null,
           resetAt: parsedResetAtIso,
+          kind,
+          plans: finalPlans,
           sendPush,
         });
       }
@@ -361,6 +401,122 @@ export function AdminResetsManager({
           )}
         </div>
 
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <fieldset>
+            <legend className="font-mono text-xs font-bold text-ink">
+              Reset Kind
+            </legend>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Choose whether this tweet announces a regular reset, a banked reset, or both.
+            </p>
+            <div className="mt-2 inline-flex overflow-hidden rounded-lg border-2 border-ink bg-surface shadow-[2px_2px_0px_#111111]">
+              {(
+                [
+                  { id: "regular", label: "Regular", activeClass: "bg-gemini-blue text-white" },
+                  { id: "banked", label: "Banked", activeClass: "bg-gemini-violet text-white" },
+                  { id: "both", label: "Both (Hybrid)", activeClass: "badge-reset-both text-white" },
+                ] as const
+              ).map((option, idx) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={kind === option.id}
+                  onClick={() => setKind(option.id)}
+                  className={`px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+                    idx > 0 ? "border-l-2 border-ink" : ""
+                  } ${
+                    kind === option.id
+                      ? option.activeClass
+                      : "bg-surface text-ink hover:bg-surface-muted"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend className="font-mono text-xs font-bold text-ink">
+              Target Plans (Optional)
+            </legend>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Leave on All plans unless restricted to specific paid tier(s).
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={plans.length === 0}
+                onClick={() => setPlans([])}
+                className={`rounded-md border-2 border-ink px-2.5 py-1 font-mono text-xs font-bold transition-colors ${
+                  plans.length === 0
+                    ? "bg-ink text-white"
+                    : "bg-surface text-ink-muted hover:bg-surface-muted"
+                }`}
+              >
+                All plans
+              </button>
+              {KNOWN_RESET_PLANS.map((plan) => {
+                const active = plans.includes(plan);
+                return (
+                  <button
+                    key={plan}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => togglePlan(plan)}
+                    className={`rounded-md border-2 border-ink px-2.5 py-1 font-mono text-xs font-bold transition-colors ${
+                      active
+                        ? "bg-plan-pill text-ink"
+                        : "bg-surface text-ink-muted hover:bg-surface-muted"
+                    }`}
+                  >
+                    {formatSinglePlanName(plan)}
+                  </button>
+                );
+              })}
+              {plans
+                .filter((p) => !(KNOWN_RESET_PLANS as readonly string[]).includes(p))
+                .map((customPlan) => (
+                  <button
+                    key={customPlan}
+                    type="button"
+                    aria-pressed="true"
+                    onClick={() => togglePlan(customPlan)}
+                    className="inline-flex items-center gap-1 rounded-md border-2 border-ink bg-plan-pill px-2.5 py-1 font-mono text-xs font-bold text-ink"
+                  >
+                    <span>{formatSinglePlanName(customPlan)}</span>
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                ))}
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={24}
+                value={customPlanInput}
+                onChange={(event) => setCustomPlanInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    handleAddCustomPlan();
+                  }
+                }}
+                aria-label="Add custom plan name"
+                placeholder="Custom tier (e.g. Team)"
+                className="w-44 rounded-lg border-2 border-ink bg-surface px-2.5 py-1 font-mono text-xs text-ink"
+              />
+              <button
+                type="button"
+                onClick={handleAddCustomPlan}
+                disabled={!customPlanInput.trim()}
+                className="rounded-lg border-2 border-ink bg-surface px-2.5 py-1 font-mono text-xs font-bold text-ink hover:bg-surface-muted disabled:opacity-45"
+              >
+                Add Tier
+              </button>
+            </div>
+          </fieldset>
+        </div>
+
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
             <label
@@ -449,6 +605,22 @@ export function AdminResetsManager({
                   >
                     {item.source}
                   </span>
+                  <span
+                    className={`rounded border border-ink px-2 py-0.5 font-mono text-[11px] font-bold uppercase ${
+                      normalizeResetKind(item.kind) === "banked"
+                        ? "bg-banked-tint text-gemini-violet"
+                        : normalizeResetKind(item.kind) === "both"
+                          ? "badge-reset-both text-white"
+                          : "bg-gemini-tint text-gemini-blue"
+                    }`}
+                  >
+                    {formatResetKindLabel(item.kind, "en")}
+                  </span>
+                  {formatResetPlanBadge(item.plans, "en") && (
+                    <span className="rounded border border-ink bg-plan-pill px-2 py-0.5 font-mono text-[11px] font-bold text-ink">
+                      {formatResetPlanBadge(item.plans, "en")}
+                    </span>
+                  )}
                   {item.confidence !== null && (
                     <span className="rounded border border-ink bg-canvas px-2 py-0.5 font-mono text-[11px] font-bold text-ink">
                       confidence: {item.confidence.toFixed(2)}

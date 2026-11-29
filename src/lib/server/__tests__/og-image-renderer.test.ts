@@ -84,4 +84,33 @@ describe("renderOgShareImage (1200x630)", () => {
     const buffer = Buffer.from(await response.arrayBuffer());
     expect(readPngDimensions(buffer)).toEqual({ width: 1200, height: 630 });
   });
+
+  it("renders valid 1200x630 PNG for banked resets with specific target plans", async () => {
+    const bankedPayload: PublicTrackerPayload = {
+      ...BASE_PAYLOAD,
+      resets: [
+        {
+          ...BASE_PAYLOAD.resets[0],
+          kind: "banked",
+          plans: ["pro", "ultra"],
+        },
+        BASE_PAYLOAD.resets[1],
+      ],
+      metrics: {
+        ...BASE_PAYLOAD.metrics,
+        breakdown: { regular: 1, banked: 1, both: 0 },
+      },
+    };
+    const viewModel = buildShareCardViewModel(bankedPayload, {
+      locale: "en",
+      timeZone: "America/Los_Angeles",
+      now: new Date("2026-11-27T06:00:00.000Z"),
+    });
+    expect(viewModel).not.toBeNull();
+
+    const response = await renderOgShareImage(viewModel!);
+    expect(response.status).toBe(200);
+    const buffer = Buffer.from(await response.arrayBuffer());
+    expect(readPngDimensions(buffer)).toEqual({ width: 1200, height: 630 });
+  });
 });

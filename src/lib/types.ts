@@ -6,6 +6,10 @@ export type TimezoneMode = "varun" | "local";
 
 export type ResetSource = "auto" | "manual";
 
+export type ResetKind = "regular" | "banked" | "both";
+
+export type ClassifierResetKind = "none" | ResetKind;
+
 export type SyncStatusState = "ok" | "error";
 
 export type SyncTrigger = "cron" | "admin_live" | "admin_dry_run";
@@ -19,6 +23,8 @@ export interface ResetEvidence {
   tweetUrl: string;
   tweetText: string;
   resetAt: string;
+  kind?: ResetKind;
+  plans?: string[];
 }
 
 export interface ResetRecord extends ResetEvidence {
@@ -52,6 +58,8 @@ export interface EvaluatedTweetLog {
   tweetId: string;
   textPreview: string;
   isReset: boolean;
+  kind?: ClassifierResetKind;
+  plans?: string[];
   confidence: number;
   summary: string | null;
   saved: boolean;
@@ -71,10 +79,17 @@ export interface SyncLog {
   evaluatedTweets: EvaluatedTweetLog[];
 }
 
+export interface ResetKindBreakdown {
+  regular: number;
+  banked: number;
+  both: number;
+}
+
 export interface TrackerMetrics {
   total: number;
   avgIntervalDays: number | null;
   longestWaitDays: number | null;
+  breakdown?: ResetKindBreakdown;
 }
 
 export interface HeatmapCell {
@@ -83,6 +98,7 @@ export interface HeatmapCell {
   isFuture: boolean;
   isToday: boolean;
   hasReset: boolean;
+  visualKind: "none" | ResetKind;
   resets: ResetEvidence[];
 }
 
@@ -98,6 +114,9 @@ export interface DynamicHeatmapData {
   rangeEndKey: string;
   totalWeeks: number;
   totalResetDays: number;
+  hasBankedResets: boolean;
+  hasBankedCells: boolean;
+  hasBothCells: boolean;
   weeks: HeatmapWeek[];
 }
 

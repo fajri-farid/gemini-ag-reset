@@ -1,5 +1,10 @@
 import "server-only";
 import { siteConfig } from "@/config/site";
+import {
+  normalizeClassifierResetKind,
+  normalizeResetKind,
+  normalizeResetPlans,
+} from "@/lib/reset-meta";
 import type {
   EvaluatedTweetLog,
   ResetRecord,
@@ -141,8 +146,18 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
       return { log, savedResets, dryRun };
     }
 
+    const classifiedKind = normalizeClassifierResetKind(
+      classification.kind,
+      classification.isReset,
+    );
+    const classifiedIsReset =
+      classification.isReset && classifiedKind !== "none";
+    const classifiedPlans = classifiedIsReset
+      ? normalizeResetPlans(classification.plans)
+      : [];
+
     const qualifies =
-      classification.isReset &&
+      classifiedIsReset &&
       classification.confidence >= RESET_CONFIDENCE_THRESHOLD;
 
     if (qualifies && !dryRun) {
@@ -156,6 +171,8 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
           confidence: classification.confidence,
           source: "auto",
           resetAt: tweet.createdAt,
+          kind: normalizeResetKind(classifiedKind),
+          plans: classifiedPlans,
         });
         savedResets.push(saved);
       } catch (error) {
@@ -187,7 +204,9 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
     evaluatedTweets.push({
       tweetId: tweet.tweetId,
       textPreview: toTextPreview(tweet.tweetText),
-      isReset: classification.isReset,
+      isReset: classifiedIsReset,
+      kind: classifiedKind,
+      plans: classifiedPlans,
       confidence: classification.confidence,
       summary: classification.summary,
       saved: qualifies && !dryRun,

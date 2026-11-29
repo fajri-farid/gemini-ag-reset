@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
+import { normalizeResetKind, normalizeResetPlans } from "@/lib/reset-meta";
 import { verifyAdminRequest } from "@/lib/server/admin-auth";
 import { revalidatePublicResets } from "@/lib/server/public-data";
 import { drainPushJobsSafely } from "@/lib/server/push-outbox";
@@ -18,6 +19,8 @@ const CreateManualResetSchema = z.object({
     .min(1, "Tweet text is required.")
     .max(4000, "Tweet text is too long."),
   summary: z.string().trim().max(300).nullable().optional(),
+  kind: z.enum(["regular", "banked", "both"]).optional(),
+  plans: z.array(z.string().trim().min(1).max(24)).max(5).optional(),
   resetAt: z
     .string()
     .trim()
@@ -88,6 +91,8 @@ export async function POST(request: Request) {
     tweetUrl: buildCanonicalTweetUrl(tweetId),
     tweetText: parsed.data.tweetText,
     summary: parsed.data.summary?.trim() || null,
+    kind: normalizeResetKind(parsed.data.kind),
+    plans: normalizeResetPlans(parsed.data.plans),
     confidence: 1,
     source: "manual",
     resetAt: new Date(parsed.data.resetAt).toISOString(),

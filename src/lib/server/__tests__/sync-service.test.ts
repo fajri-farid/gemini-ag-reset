@@ -254,6 +254,8 @@ describe("runSync", () => {
         tweetId: "1860000000000000400",
         textPreview: "Quota reset is live!",
         isReset: true,
+        kind: "regular",
+        plans: [],
         confidence: 0.95,
         summary: "Quota reset live.",
         saved: false,
@@ -265,5 +267,41 @@ describe("runSync", () => {
       "1860000000000000100",
     );
     expect(revalidated).toBe(false);
+  });
+
+  it("persists classified banked kind and normalized target plans", async () => {
+    const repo = new InMemoryResetRepository();
+    const result = await runSync({
+      trigger: "cron",
+      repository: repo,
+      xProvider: {
+        async fetchNewTweets() {
+          return [
+            makeTweet(
+              "1860000000000000500",
+              "Dropped +1 banked reset for Pro & Ultra users!",
+              "2026-11-28T10:00:00.000Z",
+            ),
+          ];
+        },
+      },
+      classifier: {
+        async classify() {
+          return {
+            isReset: true,
+            kind: "banked",
+            plans: ["Ultra", "pro", "free"],
+            confidence: 0.97,
+            summary: "Banked quota reset for Pro & Ultra users.",
+          };
+        },
+      },
+    });
+
+    expect(result.savedResets).toHaveLength(1);
+    expect(result.savedResets[0].kind).toBe("banked");
+    expect(result.savedResets[0].plans).toEqual(["pro", "ultra"]);
+    expect(result.log.evaluatedTweets[0].kind).toBe("banked");
+    expect(result.log.evaluatedTweets[0].plans).toEqual(["pro", "ultra"]);
   });
 });

@@ -15,6 +15,7 @@ import {
   type AdminSyncResponse,
 } from "@/lib/admin-api";
 import { formatDurationMs, formatTimestamp } from "@/lib/datetime";
+import { formatResetPlanBadge } from "@/lib/reset-meta";
 import { buildCanonicalTweetUrl } from "@/lib/tweet-url";
 import type { SyncStatus } from "@/lib/types";
 
@@ -331,6 +332,24 @@ export function AdminSyncPanel({
                       >
                         is_reset: {String(tweet.isReset)}
                       </span>
+                      {tweet.kind && tweet.kind !== "none" && (
+                        <span
+                          className={`rounded border border-ink px-1.5 py-0.5 ${
+                            tweet.kind === "banked"
+                              ? "bg-banked-tint text-gemini-violet"
+                              : tweet.kind === "both"
+                                ? "badge-reset-both text-white"
+                                : "bg-gemini-tint text-gemini-blue"
+                          }`}
+                        >
+                          kind: {tweet.kind}
+                        </span>
+                      )}
+                      {formatResetPlanBadge(tweet.plans, "en") && (
+                        <span className="rounded border border-ink bg-plan-pill px-1.5 py-0.5 text-ink">
+                          plans: {formatResetPlanBadge(tweet.plans, "en")}
+                        </span>
+                      )}
                       <span className="rounded border border-ink bg-surface px-1.5 py-0.5 text-ink">
                         confidence: {tweet.confidence.toFixed(2)} (
                         {Math.round(tweet.confidence * 100)}%)

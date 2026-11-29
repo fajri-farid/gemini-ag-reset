@@ -1,5 +1,6 @@
 import { toDateKeyInTimeZone } from "./datetime";
 import { sortResetsDescending } from "./metrics";
+import { hasBankedResetKind, resolveCellVisualKind } from "./reset-meta";
 import type {
   DynamicHeatmapData,
   HeatmapCell,
@@ -118,6 +119,9 @@ export function buildDynamicHeatmap({
 
   let cursorWeekStart = rangeStartKey;
   let totalResetDays = 0;
+  let hasBankedResets = false;
+  let hasBankedCells = false;
+  let hasBothCells = false;
 
   while (cursorWeekStart <= rangeEndKey) {
     const cells: HeatmapCell[] = [];
@@ -131,11 +135,20 @@ export function buildDynamicHeatmap({
 
       const dayResets = resetsByDate.get(dateKey) ?? [];
       const hasReset = dayResets.length > 0;
+      const visualKind = resolveCellVisualKind(dayResets);
       const inTrackingRange =
         dateKey >= trackingStartKey && dateKey <= todayKey;
 
       if (hasReset && inTrackingRange) {
         totalResetDays += 1;
+      }
+      if (dayResets.some((item) => hasBankedResetKind(item.kind))) {
+        hasBankedResets = true;
+      }
+      if (visualKind === "banked") {
+        hasBankedCells = true;
+      } else if (visualKind === "both") {
+        hasBothCells = true;
       }
 
       cells.push({
@@ -144,6 +157,7 @@ export function buildDynamicHeatmap({
         isFuture: dateKey > todayKey,
         isToday: dateKey === todayKey,
         hasReset,
+        visualKind,
         resets: dayResets,
       });
     }
@@ -183,6 +197,9 @@ export function buildDynamicHeatmap({
     rangeEndKey,
     totalWeeks: weeks.length,
     totalResetDays,
+    hasBankedResets,
+    hasBankedCells,
+    hasBothCells,
     weeks,
   };
 }

@@ -10,7 +10,7 @@ import { subscribeSchema, validVapidKeys } from "./push-request";
 
 export const PUSH_SUBSCRIPTIONS_COLLECTION = "push_subscriptions";
 export const PUSH_PAGE_SIZE = 50;
-type ResetForPush = Pick<ResetRecord, "tweetId" | "tweetText" | "summary">;
+type ResetForPush = Pick<ResetRecord, "tweetId" | "tweetText" | "summary" | "kind" | "plans">;
 
 export function hashPushEndpoint(endpoint: string): string {
   return createHash("sha256").update(endpoint.trim()).digest("hex");

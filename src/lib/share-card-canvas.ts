@@ -15,7 +15,7 @@ export interface ClientShareCardInput {
   ratio: ShareCardRatio;
   mode: "hero" | "item";
   heroState: HeroState;
-  reset: ResetEvidence;
+  reset: ResetEvidence | null;
   metrics: TrackerMetrics;
   heatmapResets: readonly ResetEvidence[];
   trackingStartedAt: string;
@@ -27,8 +27,8 @@ export interface ClientShareCardInput {
 
 /**
  * Renders the appropriate share card locally on HTML5 Canvas 2D (zero server compute):
- * - `< 5 hours` since reset on Hero mode -> Gemini Blue Reset Announcement card
- * - `>= 5 hours` or archive item -> Warm Cream Full Overview tracker card with 24-week heatmap
+ * - `< 5 hours` since reset on Hero mode -> Fresh Reset Announcement card
+ * - `>= 5 hours`, `reset: null`, or archive item -> Warm Cream Full Overview tracker card with 24-week heatmap
  */
 export async function renderShareCardToCanvas(
   canvas: HTMLCanvasElement,
@@ -37,7 +37,8 @@ export async function renderShareCardToCanvas(
 ): Promise<void> {
   const showFreshAnnouncement =
     input.mode === "hero" &&
-    isFreshReset(input.reset.resetAt, input.now.getTime());
+    input.reset !== null &&
+    isFreshReset(input.reset.resetAt, input.now.getTime(), input.reset.kind);
 
   if (showFreshAnnouncement) {
     await drawResetAnnouncement(

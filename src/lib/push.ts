@@ -1,5 +1,10 @@
 import { siteConfig } from "@/config/site";
-import type { Locale } from "@/lib/types";
+import {
+  formatResetPlanBadge,
+  normalizeResetKind,
+  normalizeResetPlans,
+} from "@/lib/reset-meta";
+import type { Locale, ResetKind } from "@/lib/types";
 
 export interface PushSubscriptionKeys {
   p256dh: string;
@@ -70,41 +75,66 @@ function truncateText(text: string, maxLength: number): string {
   return `${normalized.slice(0, maxLength - 1)}…`;
 }
 
+export interface PushResetContext {
+  tweetId: string;
+  summary?: string | null;
+  tweetText: string;
+  kind?: ResetKind;
+  plans?: string[];
+}
+
 export function buildResetPushPayload(
-  reset: { tweetId: string; summary?: string | null; tweetText: string },
+  reset: PushResetContext,
   locale: Locale,
 ): PushNotificationPayload {
   const snippet = truncateText(
     reset.summary?.trim() || reset.tweetText.trim(),
     140,
   );
+  const kind = normalizeResetKind(reset.kind);
+  const planBadge = formatResetPlanBadge(normalizeResetPlans(reset.plans), locale);
+  const planSuffix = planBadge ? ` (${planBadge})` : "";
 
   if (locale === "id") {
+    let headline = `Kuota Gemini baru saja reset${planSuffix}!`;
+    let fallbackBody = `${siteConfig.targetAccount.handle} baru saja mengumumkan reset kuota Gemini di Antigravity.`;
+
+    if (kind === "banked") {
+      headline = `Banked reset Gemini baru hadir${planSuffix}!`;
+      fallbackBody = `${siteConfig.targetAccount.handle} baru saja mengumumkan banked reset kuota Gemini di Antigravity.`;
+    } else if (kind === "both") {
+      headline = `Reset + banked Gemini baru hadir${planSuffix}!`;
+      fallbackBody = `${siteConfig.targetAccount.handle} baru saja mengumumkan reset + banked kuota Gemini di Antigravity.`;
+    }
+
     return {
-      title: `${siteConfig.name} — Kuota Gemini baru saja reset!`,
-      body:
-        snippet ||
-        `${siteConfig.targetAccount.handle} baru saja mengumumkan reset kuota Gemini di Antigravity.`,
+      title: `${siteConfig.name} — ${headline}`,
+      body: snippet || fallbackBody,
       tag: `gemini-reset-${reset.tweetId}`,
     };
   }
 
+  let headline = `Gemini quota just reset${planSuffix}!`;
+  let fallbackBody = `${siteConfig.targetAccount.handle} just announced a Gemini quota reset in Antigravity.`;
+
+  if (kind === "banked") {
+    headline = `Banked Gemini reset just dropped${planSuffix}!`;
+    fallbackBody = `${siteConfig.targetAccount.handle} just announced a banked Gemini quota reset in Antigravity.`;
+  } else if (kind === "both") {
+    headline = `Gemini reset + banked just dropped${planSuffix}!`;
+    fallbackBody = `${siteConfig.targetAccount.handle} just announced a live and banked Gemini quota reset in Antigravity.`;
+  }
+
   return {
-    title: `${siteConfig.name} — Gemini quota just reset!`,
-    body:
-      snippet ||
-      `${siteConfig.targetAccount.handle} just announced a Gemini quota reset in Antigravity.`,
+    title: `${siteConfig.name} — ${headline}`,
+    body: snippet || fallbackBody,
     tag: `gemini-reset-${reset.tweetId}`,
   };
 }
 
 export function buildTestPushPayload(
   locale: Locale,
-  latestReset?: {
-    tweetId: string;
-    summary?: string | null;
-    tweetText: string;
-  } | null,
+  latestReset?: PushResetContext | null,
 ): PushNotificationPayload {
   const sampleReset = latestReset ?? {
     tweetId: "preview",

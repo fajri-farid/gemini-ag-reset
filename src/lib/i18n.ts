@@ -22,7 +22,12 @@ export interface Dictionary {
   };
   hero: {
     resetRecentlyBadge: string;
+    bankedResetBadge: string;
+    bothResetBadge: string;
     waitingBadge: string;
+    lastKindPrefix: string;
+    bankedHelper: string;
+    bothHelper: string;
     emptyBadge: string;
     emptyTitle: string;
     emptyDescription: string;
@@ -52,6 +57,9 @@ export interface Dictionary {
     totalResets: string;
     avgInterval: string;
     longestWait: string;
+    regularUnit: string;
+    bankedUnit: string;
+    hybridUnit: string;
   };
   heatmap: {
     timezoneSwitchLabel: string;
@@ -60,6 +68,9 @@ export interface Dictionary {
     varunTimeLabel: string;
     localTimeLabel: string;
     legendReset: string;
+    legendRegular: string;
+    legendBanked: string;
+    legendBoth: string;
     legendNoReset: string;
     legendBeforeTracking: string;
     legendToday: string;
@@ -207,7 +218,12 @@ const EN_DICTIONARY: Dictionary = {
   },
   hero: {
     resetRecentlyBadge: "RESET RECENTLY",
+    bankedResetBadge: "BANKED RESET",
+    bothResetBadge: "RESET + BANKED",
     waitingBadge: "WAITING",
+    lastKindPrefix: "Last:",
+    bankedHelper: "Banked quota reset — saved to redeem when you need it.",
+    bothHelper: "Live quota reset active, with unused resets banked for later.",
     emptyBadge: "NO DATA YET",
     emptyTitle: "No resets recorded yet",
     emptyDescription:
@@ -241,6 +257,9 @@ const EN_DICTIONARY: Dictionary = {
     totalResets: "Resets",
     avgInterval: "Avg. reset interval",
     longestWait: "Longest wait",
+    regularUnit: "regular",
+    bankedUnit: "banked",
+    hybridUnit: "hybrid",
   },
   heatmap: {
     timezoneSwitchLabel: "Time zone",
@@ -249,6 +268,9 @@ const EN_DICTIONARY: Dictionary = {
     varunTimeLabel: "Varun time (PT)",
     localTimeLabel: "Local time",
     legendReset: "Reset",
+    legendRegular: "Regular",
+    legendBanked: "Banked",
+    legendBoth: "Both",
     legendNoReset: "No reset",
     legendBeforeTracking: "Before tracking",
     legendToday: "Today",
@@ -416,7 +438,12 @@ const ID_DICTIONARY: Dictionary = {
   },
   hero: {
     resetRecentlyBadge: "BARU DI-RESET",
+    bankedResetBadge: "BANKED RESET",
+    bothResetBadge: "RESET + BANKED",
     waitingBadge: "MENUNGGU",
+    lastKindPrefix: "Terakhir:",
+    bankedHelper: "Reset tersimpan (banked) — bisa diklaim saat kuota dibutuhkan.",
+    bothHelper: "Reset kuota langsung aktif, dan jatah tak terpakai ikut tersimpan (banked).",
     emptyBadge: "BELUM ADA DATA",
     emptyTitle: "Belum ada reset yang tercatat",
     emptyDescription:
@@ -450,6 +477,9 @@ const ID_DICTIONARY: Dictionary = {
     totalResets: "Total reset",
     avgInterval: "Rata-rata jeda",
     longestWait: "Penantian terlama",
+    regularUnit: "reguler",
+    bankedUnit: "banked",
+    hybridUnit: "keduanya",
   },
   heatmap: {
     timezoneSwitchLabel: "Zona waktu",
@@ -458,6 +488,9 @@ const ID_DICTIONARY: Dictionary = {
     varunTimeLabel: "Waktu Varun (PT)",
     localTimeLabel: "Waktu lokal",
     legendReset: "Reset",
+    legendRegular: "Reguler",
+    legendBanked: "Banked",
+    legendBoth: "Keduanya",
     legendNoReset: "Tidak ada reset",
     legendBeforeTracking: "Sebelum dipantau",
     legendToday: "Hari ini",

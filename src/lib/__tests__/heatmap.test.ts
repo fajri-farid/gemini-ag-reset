@@ -120,6 +120,46 @@ describe("buildDynamicHeatmap", () => {
       .find((c) => c.dateKey === "2026-11-10");
 
     expect(cell?.hasReset).toBe(true);
+    expect(cell?.visualKind).toBe("regular");
     expect(cell?.resets.map((r) => r.tweetId)).toEqual(["3002", "3001"]);
+    expect(heatmap.hasBankedResets).toBe(false);
+    expect(heatmap.hasBankedCells).toBe(false);
+    expect(heatmap.hasBothCells).toBe(false);
+  });
+
+  it("tracks strict per-cell flags so Both legend stays hidden when only Banked exists", () => {
+    const now = new Date("2026-11-26T12:00:00.000Z");
+    const bankedOnly = buildDynamicHeatmap({
+      resets: [
+        { ...makeReset("4000", "2026-11-18T10:00:00.000Z"), kind: "banked", plans: ["ultra"] },
+      ],
+      trackingStartedAt: "2026-11-15T00:00:00.000Z",
+      timeZone: "UTC",
+      now,
+    });
+    expect(bankedOnly.hasBankedResets).toBe(true);
+    expect(bankedOnly.hasBankedCells).toBe(true);
+    expect(bankedOnly.hasBothCells).toBe(false);
+
+    const mixedAndBanked = buildDynamicHeatmap({
+      resets: [
+        { ...makeReset("4001", "2026-11-18T10:00:00.000Z"), kind: "banked", plans: ["ultra"] },
+        { ...makeReset("4002", "2026-11-20T09:00:00.000Z"), kind: "regular", plans: ["pro"] },
+        { ...makeReset("4003", "2026-11-20T18:00:00.000Z"), kind: "banked", plans: ["ultra"] },
+      ],
+      trackingStartedAt: "2026-11-15T00:00:00.000Z",
+      timeZone: "UTC",
+      now,
+    });
+
+    const cells = mixedAndBanked.weeks.flatMap((w) => w.cells);
+    const bankedDay = cells.find((c) => c.dateKey === "2026-11-18");
+    const mixedDay = cells.find((c) => c.dateKey === "2026-11-20");
+
+    expect(mixedAndBanked.hasBankedResets).toBe(true);
+    expect(mixedAndBanked.hasBankedCells).toBe(true);
+    expect(mixedAndBanked.hasBothCells).toBe(true);
+    expect(bankedDay?.visualKind).toBe("banked");
+    expect(mixedDay?.visualKind).toBe("both");
   });
 });

@@ -99,4 +99,43 @@ describe("share-templates bilingual copy generator", () => {
     expect(bundle.socialText).toContain(SAMPLE_RESET.tweetUrl);
     expect(bundle.socialText).toContain(SITE_URL);
   });
+
+  it("adapts fresh, archive, and overview copy for banked resets and target plans", () => {
+    const bankedReset: ResetEvidence = {
+      ...SAMPLE_RESET,
+      kind: "banked",
+      plans: ["pro", "ultra"],
+    };
+    const metricsWithBreakdown: TrackerMetrics = {
+      ...SAMPLE_METRICS,
+      breakdown: { regular: 10, banked: 2, both: 0 },
+    };
+
+    const freshEn = buildShareCopyBundle({
+      mode: "hero",
+      heroState: "reset_recently",
+      reset: bankedReset,
+      metrics: metricsWithBreakdown,
+      locale: "en",
+      timeZone: "America/Los_Angeles",
+      now: new Date("2026-11-27T16:00:00.000Z"), // 12h ago -> still fresh (< 24h for banked)
+      siteOrigin: SITE_URL,
+    });
+    expect(freshEn.whatsappText).toContain(
+      "*A banked Gemini reset just dropped in Antigravity (Pro & Ultra)!*",
+    );
+
+    const overviewId = buildShareCopyBundle({
+      mode: "hero",
+      heroState: "waiting",
+      reset: bankedReset,
+      metrics: metricsWithBreakdown,
+      locale: "id",
+      timeZone: "Asia/Makassar",
+      now: new Date("2026-11-28T05:00:00.000Z"), // 25h ago -> overview (>= 24h for banked)
+      siteOrigin: SITE_URL,
+    });
+    expect(overviewId.whatsappText).toContain("(Banked · Pro & Ultra)");
+    expect(overviewId.whatsappText).toContain("12 (10 reguler · 2 banked)");
+  });
 });

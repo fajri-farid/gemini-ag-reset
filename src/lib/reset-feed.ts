@@ -1,4 +1,5 @@
 import { compareResetsDescending, computeFeedIntervals } from "./metrics";
+import { normalizeResetKind, normalizeResetPlans } from "./reset-meta";
 import type { ResetEvidence, ResetFeedCursor, ResetFeedPage } from "./types";
 
 export function paginateResetFeed(
@@ -14,8 +15,13 @@ export function paginateResetFeed(
   }
 
   const batch = orderedResets.slice(start, start + count + 1);
-  const items = computeFeedIntervals(batch.map(({ tweetId, tweetUrl, tweetText, resetAt }) => ({
-    tweetId, tweetUrl, tweetText, resetAt,
+  const items = computeFeedIntervals(batch.map(({ tweetId, tweetUrl, tweetText, resetAt, kind, plans }) => ({
+    tweetId,
+    tweetUrl,
+    tweetText,
+    resetAt,
+    kind: normalizeResetKind(kind),
+    plans: normalizeResetPlans(plans),
   }))).slice(0, count);
   const last = batch[count - 1];
   return {

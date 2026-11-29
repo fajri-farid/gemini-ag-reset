@@ -1,9 +1,11 @@
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from "./datetime";
+import { normalizeResetKind } from "./reset-meta";
 import type {
   HeroState,
   ResetEvidence,
   ResetFeedCursor,
   ResetFeedItem,
+  ResetKind,
   TrackerMetrics,
 } from "./types";
 
@@ -39,17 +41,19 @@ export function computeHeroState(
   return diffMs < RESET_RECENTLY_WINDOW_MS ? "reset_recently" : "waiting";
 }
 
+type MetricResetInput = ResetFeedCursor & { kind?: ResetKind };
+
 export function computeMetrics(
-  resets: readonly ResetFeedCursor[],
+  resets: readonly MetricResetInput[],
   now: Date = new Date(),
 ): TrackerMetrics {
-  const latest = resets.reduce<ResetFeedCursor | undefined>((current, reset) => {
+  const latest = resets.reduce<MetricResetInput | undefined>((current, reset) => {
     return !current || Date.parse(reset.resetAt) > Date.parse(current.resetAt) ? reset : current;
   }, undefined);
   return includeCurrentWait(computeHistoricalMetrics(resets), latest?.resetAt, now);
 }
 
-export function computeHistoricalMetrics(resets: readonly ResetFeedCursor[]): TrackerMetrics {
+export function computeHistoricalMetrics(resets: readonly MetricResetInput[]): TrackerMetrics {
   const total = resets.length;
   if (total === 0) {
     return {
@@ -57,6 +61,20 @@ export function computeHistoricalMetrics(resets: readonly ResetFeedCursor[]): Tr
       avgIntervalDays: null,
       longestWaitDays: null,
     };
+  }
+
+  let regular = 0;
+  let banked = 0;
+  let both = 0;
+  for (const item of resets) {
+    const kind = normalizeResetKind(item.kind);
+    if (kind === "banked") {
+      banked += 1;
+    } else if (kind === "both") {
+      both += 1;
+    } else {
+      regular += 1;
+    }
   }
 
   const timestamps = resets.map(({ resetAt }) => Date.parse(resetAt)).sort((a, b) => a - b);
@@ -72,6 +90,9 @@ export function computeHistoricalMetrics(resets: readonly ResetFeedCursor[]): Tr
     total,
     avgIntervalDays: total > 1 ? roundOneDecimal(sumDays / (total - 1)) : null,
     longestWaitDays: roundOneDecimal(longestDays),
+    ...(banked > 0 || both > 0
+      ? { breakdown: { regular, banked, both } }
+      : {}),
   };
 }
 

@@ -4,6 +4,11 @@ import { siteConfig } from "@/config/site";
 import { formatDaysMetric, formatTimestamp } from "@/lib/datetime";
 import { getDictionary } from "@/lib/i18n";
 import { isFreshReset } from "@/lib/reset-announcement";
+import {
+  formatResetKindLabel,
+  formatResetPlanBadge,
+  normalizeResetKind,
+} from "@/lib/reset-meta";
 import { SHARE_CARD_DIMENSIONS } from "@/lib/share-params";
 import { truncateTweetSnippet } from "@/lib/share-templates";
 import { getShareCardAssets } from "./share-card-assets";
@@ -12,6 +17,8 @@ import type { ShareCardViewModel } from "./share-card-data";
 const COLORS = {
   canvas: "#FDF8EE",
   geminiTint: "#EFF6FF",
+  bankedTint: "#F5F3FF",
+  planPill: "#FEF3C7",
   surface: "#FFFFFF",
   heatmapEmpty: "#EDE7DA",
   ink: "#111111",
@@ -64,9 +71,42 @@ export async function renderOgShareImage(
 
   const isFresh =
     viewModel.reset !== null &&
-    isFreshReset(viewModel.reset.resetAt, now.getTime());
+    isFreshReset(viewModel.reset.resetAt, now.getTime(), viewModel.reset.kind);
+  const resetKind = normalizeResetKind(viewModel.reset?.kind);
+  const planBadge = formatResetPlanBadge(
+    viewModel.reset?.plans,
+    viewModel.locale,
+  );
+  const accentColor =
+    resetKind === "banked" || resetKind === "both"
+      ? COLORS.geminiViolet
+      : COLORS.geminiBlue;
+  const freshBadgeLabel =
+    resetKind === "banked"
+      ? "BANKED RESET"
+      : resetKind === "both"
+        ? "RESET + BANKED"
+        : viewModel.locale === "id"
+          ? "RESET KUOTA"
+          : "QUOTA RESET";
+  const freshHeadline =
+    resetKind === "banked"
+      ? viewModel.locale === "id"
+        ? "Banked reset baru hadir."
+        : "Banked reset dropped."
+      : resetKind === "both"
+        ? viewModel.locale === "id"
+          ? "Reset + banked aktif."
+          : "Reset + banked live."
+        : viewModel.locale === "id"
+          ? "Kuota baru di-reset."
+          : "Quota just reset.";
 
-  const canvasBg = isFresh ? COLORS.geminiTint : COLORS.canvas;
+  const canvasBg = !isFresh
+    ? COLORS.canvas
+    : resetKind === "regular"
+      ? COLORS.geminiTint
+      : COLORS.bankedTint;
   const formattedTime = viewModel.reset
     ? formatTimestamp(
         viewModel.reset.resetAt,
@@ -174,24 +214,68 @@ export async function renderOgShareImage(
             </div>
           </div>
 
-          {isFresh && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                backgroundColor: COLORS.geminiBlue,
-                color: COLORS.surface,
-                border: `3px solid ${COLORS.ink}`,
-                borderRadius: 10,
-                padding: "7px 18px",
-                boxShadow: `4px 4px 0px ${COLORS.ink}`,
-                fontFamily: "JetBrains Mono",
-                fontSize: 16,
-                fontWeight: 700,
-                letterSpacing: "0.06em",
-              }}
-            >
-              {viewModel.locale === "id" ? "RESET KUOTA" : "QUOTA RESET"}
+          {(isFresh || planBadge || resetKind !== "regular") && (
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              {isFresh && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    backgroundColor: accentColor,
+                    color: COLORS.surface,
+                    border: `3px solid ${COLORS.ink}`,
+                    borderRadius: 10,
+                    padding: "7px 18px",
+                    boxShadow: `4px 4px 0px ${COLORS.ink}`,
+                    fontFamily: "JetBrains Mono",
+                    fontSize: 16,
+                    fontWeight: 700,
+                    letterSpacing: "0.06em",
+                  }}
+                >
+                  {freshBadgeLabel}
+                </div>
+              )}
+              {!isFresh && resetKind !== "regular" && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    backgroundColor: COLORS.bankedTint,
+                    color: COLORS.geminiViolet,
+                    border: `3px solid ${COLORS.ink}`,
+                    borderRadius: 10,
+                    padding: "7px 14px",
+                    boxShadow: `4px 4px 0px ${COLORS.ink}`,
+                    fontFamily: "JetBrains Mono",
+                    fontSize: 15,
+                    fontWeight: 700,
+                    letterSpacing: "0.04em",
+                  }}
+                >
+                  {formatResetKindLabel(resetKind, viewModel.locale).toUpperCase()}
+                </div>
+              )}
+              {planBadge && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    backgroundColor: COLORS.planPill,
+                    color: COLORS.ink,
+                    border: `3px solid ${COLORS.ink}`,
+                    borderRadius: 10,
+                    padding: "7px 14px",
+                    boxShadow: `4px 4px 0px ${COLORS.ink}`,
+                    fontFamily: "JetBrains Mono",
+                    fontSize: 15,
+                    fontWeight: 700,
+                    letterSpacing: "0.04em",
+                  }}
+                >
+                  {planBadge.toUpperCase()}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -232,7 +316,7 @@ export async function renderOgShareImage(
                     fontFamily: "JetBrains Mono",
                     fontSize: 15,
                     fontWeight: 700,
-                    color: COLORS.geminiBlue,
+                    color: accentColor,
                   }}
                 >
                   {viewModel.locale === "id"
@@ -249,16 +333,14 @@ export async function renderOgShareImage(
                     lineHeight: 1.04,
                   }}
                 >
-                  {viewModel.locale === "id"
-                    ? "Kuota baru di-reset."
-                    : "Quota just reset."}
+                  {freshHeadline}
                 </span>
 
                 <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                   <div
                     style={{
                       display: "flex",
-                      backgroundColor: COLORS.geminiBlue,
+                      backgroundColor: accentColor,
                       color: COLORS.surface,
                       border: `3px solid ${COLORS.ink}`,
                       borderRadius: 12,

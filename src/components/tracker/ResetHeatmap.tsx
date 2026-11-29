@@ -16,12 +16,17 @@ import {
   formatTimestamp,
 } from "@/lib/datetime";
 import type { Dictionary } from "@/lib/i18n";
+import {
+  formatResetKindLabel,
+  formatResetPlanBadge,
+} from "@/lib/reset-meta";
 import type {
   DynamicHeatmapData,
   HeatmapCell,
   Locale,
   TimezoneMode,
 } from "@/lib/types";
+import { ResetKindBadge, ResetPlanBadge } from "./ResetMetaBadges";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -50,7 +55,12 @@ interface ResetHeatmapProps {
   onTimezoneModeChange: (mode: TimezoneMode) => void;
 }
 
-function getCellStatusText(cell: HeatmapCell, dict: Dictionary): string {
+function getCellStatusText(
+  cell: HeatmapCell,
+  dict: Dictionary,
+  locale: Locale,
+  hasBankedResets: boolean,
+): string {
   if (cell.isFuture) {
     return dict.heatmap.upcomingLabel;
   }
@@ -58,15 +68,46 @@ function getCellStatusText(cell: HeatmapCell, dict: Dictionary): string {
     return dict.heatmap.legendBeforeTracking;
   }
   if (cell.hasReset) {
-    return cell.resets.length === 1
-      ? dict.heatmap.resetsOnDayLabel
-      : `${cell.resets.length} ${dict.heatmap.resetsCountUnit}`;
+    if (cell.resets.length === 1) {
+      const [only] = cell.resets;
+      const planText = formatResetPlanBadge(only.plans, locale);
+      const kindText =
+        hasBankedResets || cell.visualKind !== "regular"
+          ? formatResetKindLabel(only.kind, locale)
+          : dict.heatmap.resetsOnDayLabel;
+      return planText ? `${kindText} · ${planText}` : kindText;
+    }
+
+    const base = `${cell.resets.length} ${dict.heatmap.resetsCountUnit}`;
+    if (cell.visualKind === "both") {
+      return `${base} · ${dict.heatmap.legendBoth}`;
+    }
+    if (cell.visualKind === "banked") {
+      return `${base} · ${dict.heatmap.legendBanked}`;
+    }
+    return base;
   }
   return dict.heatmap.legendNoReset;
 }
 
+function getActiveCellFillClass(cell: HeatmapCell): string {
+  if (cell.visualKind === "both") {
+    return "heatmap-cell-both";
+  }
+  if (cell.visualKind === "banked") {
+    return "bg-gemini-violet hover:opacity-90";
+  }
+  return "bg-gemini-blue hover:bg-gemini-blue-hover";
+}
+
 function getTooltipStatusDotClass(cell: HeatmapCell): string {
   if (cell.hasReset) {
+    if (cell.visualKind === "both") {
+      return "heatmap-cell-both border border-white/60";
+    }
+    if (cell.visualKind === "banked") {
+      return "bg-gemini-violet ring-1 ring-white/50";
+    }
     return "bg-gemini-sky";
   }
   if (cell.isFuture) {
@@ -390,7 +431,12 @@ export function ResetHeatmap({
                     {week.cells.map((cell) => {
                       if (cell.isToday) {
                         const isSelected = selectedCell?.dateKey === cell.dateKey;
-                        const statusText = getCellStatusText(cell, dict);
+                        const statusText = getCellStatusText(
+                          cell,
+                          dict,
+                          locale,
+                          heatmap.hasBankedResets,
+                        );
                         const todayLabel = `${formatDateKeyWithWeekday(cell.dateKey, locale)} — ${dict.heatmap.todayBadge} · ${statusText}`;
 
                         return (
@@ -417,9 +463,11 @@ export function ResetHeatmap({
                             }}
                             className={`${cellSizeClass} rounded-[5px] border-2 border-ink shadow-[2px_2px_0px_#111111] ring-offset-1 ring-offset-surface transition-colors ${
                               cell.hasReset
-                                ? `bg-gemini-blue ring-2 ring-gemini-blue hover:bg-gemini-blue-hover ${
-                                    isSelected ? "ring-ink" : ""
-                                  }`
+                                ? `${getActiveCellFillClass(cell)} ring-2 ${
+                                    cell.visualKind === "banked"
+                                      ? "ring-gemini-violet"
+                                      : "ring-gemini-blue"
+                                  } ${isSelected ? "ring-ink" : ""}`
                                 : "bg-heatmap-empty ring-2 ring-gemini-blue hover:bg-gemini-tint"
                             }`}
                           />
@@ -478,7 +526,12 @@ export function ResetHeatmap({
                       }
 
                       const isSelected = selectedCell?.dateKey === cell.dateKey;
-                      const label = `${formatDateKeyWithWeekday(cell.dateKey, locale)} — ${getCellStatusText(cell, dict)}`;
+                      const label = `${formatDateKeyWithWeekday(cell.dateKey, locale)} — ${getCellStatusText(
+                        cell,
+                        dict,
+                        locale,
+                        heatmap.hasBankedResets,
+                      )}`;
 
                       return (
                         <button
@@ -498,7 +551,7 @@ export function ResetHeatmap({
                             openTooltip(cell, event.currentTarget);
                             setSelectedDateKey(isSelected ? null : cell.dateKey);
                           }}
-                          className={`${cellSizeClass} rounded-[5px] border-[1.5px] border-ink bg-gemini-blue transition-colors hover:bg-gemini-blue-hover ${
+                          className={`${cellSizeClass} rounded-[5px] border-[1.5px] border-ink ${getActiveCellFillClass(cell)} transition-colors ${
                             isSelected
                               ? "ring-2 ring-ink ring-offset-2 ring-offset-surface"
                               : ""
@@ -517,12 +570,24 @@ export function ResetHeatmap({
           <div
             role="region"
             aria-label={formatDateKeyLabel(selectedCell.dateKey, locale)}
-            className="mt-4 rounded-xl border-2 border-ink bg-gemini-tint p-4 shadow-[3px_3px_0px_#111111]"
+            className={`mt-4 rounded-xl border-2 border-ink p-4 shadow-[3px_3px_0px_#111111] ${
+              selectedCell.visualKind === "regular"
+                ? "bg-gemini-tint"
+                : "bg-banked-tint"
+            }`}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-mono text-xs font-bold uppercase tracking-wider text-gemini-blue">
-                  {dict.heatmap.resetsOnDayLabel}
+                <p
+                  className={`font-mono text-xs font-bold uppercase tracking-wider ${
+                    selectedCell.visualKind === "banked"
+                      ? "text-gemini-violet"
+                      : "text-gemini-blue"
+                  }`}
+                >
+                  {selectedCell.resets.length === 1
+                    ? dict.heatmap.resetsOnDayLabel
+                    : `${selectedCell.resets.length} ${dict.heatmap.resetsCountUnit}`}
                 </p>
                 <p className="mt-0.5 text-base font-extrabold text-ink">
                   {formatDateKeyLabel(selectedCell.dateKey, locale)}
@@ -546,12 +611,20 @@ export function ResetHeatmap({
                   className="rounded-lg border-2 border-ink bg-surface p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <time
-                      dateTime={item.resetAt}
-                      className="font-mono text-xs text-ink-muted"
-                    >
-                      {formatTimestamp(item.resetAt, locale, timeZone)}
-                    </time>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <time
+                        dateTime={item.resetAt}
+                        className="font-mono text-xs text-ink-muted"
+                      >
+                        {formatTimestamp(item.resetAt, locale, timeZone)}
+                      </time>
+                      <ResetKindBadge
+                        kind={item.kind}
+                        locale={locale}
+                        showRegular={heatmap.hasBankedResets}
+                      />
+                      <ResetPlanBadge plans={item.plans} locale={locale} />
+                    </div>
                     <a
                       href={item.tweetUrl}
                       target="_blank"
@@ -611,8 +684,30 @@ export function ResetHeatmap({
                 className="h-3.5 w-3.5 rounded-[4px] border-[1.5px] border-ink bg-gemini-blue"
                 aria-hidden="true"
               />
-              <span>{dict.heatmap.legendReset}</span>
+              <span>
+                {heatmap.hasBankedResets
+                  ? dict.heatmap.legendRegular
+                  : dict.heatmap.legendReset}
+              </span>
             </div>
+            {heatmap.hasBankedCells && (
+              <div className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-3.5 w-3.5 rounded-[4px] border-[1.5px] border-ink bg-gemini-violet"
+                  aria-hidden="true"
+                />
+                <span>{dict.heatmap.legendBanked}</span>
+              </div>
+            )}
+            {heatmap.hasBothCells && (
+              <div className="inline-flex items-center gap-1.5">
+                <span
+                  className="heatmap-cell-both h-3.5 w-3.5 rounded-[4px] border-[1.5px] border-ink"
+                  aria-hidden="true"
+                />
+                <span>{dict.heatmap.legendBoth}</span>
+              </div>
+            )}
             <div className="inline-flex items-center gap-2">
               <span
                 className="h-3.5 w-3.5 rounded-[4px] border-[1.5px] border-ink bg-heatmap-empty ring-2 ring-gemini-blue ring-offset-1 ring-offset-surface"
@@ -658,7 +753,14 @@ export function ResetHeatmap({
               className={`h-2 w-2 shrink-0 rounded-full ${getTooltipStatusDotClass(activeTooltip.cell)}`}
               aria-hidden="true"
             />
-            <span>{getCellStatusText(activeTooltip.cell, dict)}</span>
+            <span>
+              {getCellStatusText(
+                activeTooltip.cell,
+                dict,
+                locale,
+                heatmap.hasBankedResets,
+              )}
+            </span>
           </div>
 
           {activeTooltip.cell.resets.length === 1 && (

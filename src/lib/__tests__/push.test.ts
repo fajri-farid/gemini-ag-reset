@@ -92,4 +92,34 @@ describe("buildResetPushPayload & buildTestPushPayload", () => {
       "Kuota Gemini di Antigravity baru saja direset.",
     );
   });
+
+  it("includes banked kind and target plan suffix in push notification titles", () => {
+    const bankedEn = buildResetPushPayload(
+      {
+        tweetId: "1890000000000000050",
+        kind: "banked",
+        plans: ["pro", "ultra"],
+        summary: "Banked reset for Pro and Ultra users.",
+        tweetText: "Banked reset live",
+      },
+      "en",
+    );
+    const hybridId = buildResetPushPayload(
+      {
+        tweetId: "1890000000000000051",
+        kind: "both",
+        plans: ["ultra"],
+        summary: null,
+        tweetText: "Live reset + banked rollover for Ultra!",
+      },
+      "id",
+    );
+
+    expect(bankedEn.title).toContain(
+      "Banked Gemini reset just dropped (Pro & Ultra)!",
+    );
+    expect(hybridId.title).toContain(
+      "Reset + banked Gemini baru hadir (Khusus Ultra)!",
+    );
+  });
 });

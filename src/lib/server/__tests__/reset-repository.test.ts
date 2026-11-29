@@ -57,8 +57,12 @@ describe("InMemoryResetRepository", () => {
 
     const patched = await repo.updateReset("1001", {
       summary: "Updated manual summary",
+      kind: "banked",
+      plans: ["Ultra", "pro"],
     });
     expect(patched?.summary).toBe("Updated manual summary");
+    expect(patched?.kind).toBe("banked");
+    expect(patched?.plans).toEqual(["pro", "ultra"]);
 
     expect(await repo.deleteReset("1001")).toBe(true);
     expect(await repo.deleteReset("1001")).toBe(false);

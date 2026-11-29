@@ -2,9 +2,11 @@ import "server-only";
 import crypto from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { sortResetsDescending } from "@/lib/metrics";
+import { normalizeResetKind, normalizeResetPlans } from "@/lib/reset-meta";
 import { buildCanonicalTweetUrl } from "@/lib/tweet-url";
 import type {
   EvaluatedTweetLog,
+  ResetKind,
   ResetRecord,
   ResetSource,
   SyncErrorStage,
@@ -35,12 +37,16 @@ export interface UpsertResetInput {
   confidence?: number | null;
   source: ResetSource;
   resetAt: string;
+  kind?: ResetKind;
+  plans?: string[];
 }
 
 export interface UpdateResetPatch {
   tweetText?: string;
   summary?: string | null;
   resetAt?: string;
+  kind?: ResetKind;
+  plans?: string[];
 }
 
 export interface UpdateSyncStatusPatch {
@@ -175,12 +181,14 @@ export class InMemoryResetRepository implements ResetRepository {
       confidence: input.confidence ?? null,
       source: input.source,
       resetAt: input.resetAt,
+      kind: normalizeResetKind(input.kind),
+      plans: normalizeResetPlans(input.plans),
       createdAt: existing?.createdAt ?? nowIso,
       updatedAt: nowIso,
     };
 
     this.resets.set(record.tweetId, record);
-    return { ...record };
+    return { ...record, plans: [...(record.plans ?? [])] };
   }
 
   async updateReset(
@@ -197,11 +205,17 @@ export class InMemoryResetRepository implements ResetRepository {
       ...(patch.tweetText !== undefined ? { tweetText: patch.tweetText } : {}),
       ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
       ...(patch.resetAt !== undefined ? { resetAt: patch.resetAt } : {}),
+      ...(patch.kind !== undefined
+        ? { kind: normalizeResetKind(patch.kind) }
+        : { kind: normalizeResetKind(existing.kind) }),
+      ...(patch.plans !== undefined
+        ? { plans: normalizeResetPlans(patch.plans) }
+        : { plans: normalizeResetPlans(existing.plans) }),
       updatedAt: new Date().toISOString(),
     };
 
     this.resets.set(tweetId, updated);
-    return { ...updated };
+    return { ...updated, plans: [...(updated.plans ?? [])] };
   }
 
   async deleteReset(tweetId: string): Promise<boolean> {
@@ -268,6 +282,8 @@ export class FirestoreResetRepository implements ResetRepository {
       confidence: typeof data.confidence === "number" ? data.confidence : null,
       source: data.source === "manual" ? "manual" : "auto",
       resetAt: toIsoString(data.resetAt, nowIso),
+      kind: normalizeResetKind(data.kind),
+      plans: normalizeResetPlans(data.plans),
       createdAt: toIsoString(data.createdAt, nowIso),
       updatedAt: toIsoString(data.updatedAt, nowIso),
     };
@@ -315,6 +331,8 @@ export class FirestoreResetRepository implements ResetRepository {
         confidence: input.confidence ?? null,
         source: input.source,
         resetAt: input.resetAt,
+        kind: normalizeResetKind(input.kind),
+        plans: normalizeResetPlans(input.plans),
         createdAt: toIsoString(existing.get("createdAt"), nowIso),
         updatedAt: nowIso,
       };
@@ -340,6 +358,12 @@ export class FirestoreResetRepository implements ResetRepository {
       ...(patch.tweetText !== undefined ? { tweetText: patch.tweetText } : {}),
       ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
       ...(patch.resetAt !== undefined ? { resetAt: patch.resetAt } : {}),
+      ...(patch.kind !== undefined
+        ? { kind: normalizeResetKind(patch.kind) }
+        : {}),
+      ...(patch.plans !== undefined
+        ? { plans: normalizeResetPlans(patch.plans) }
+        : {}),
       updatedAt: new Date().toISOString(),
     };
 

@@ -1,6 +1,6 @@
 import { noteCursorParams, type NotesCursor, type SiteStats, type StickyNote, type StickyNoteStatus } from "./sticky-notes";
 import type { SerializedPushSubscription } from "./push-client";
-import type { Locale, ResetRecord, SyncLog, SyncStatus } from "./types";
+import type { Locale, ResetKind, ResetRecord, SyncLog, SyncStatus } from "./types";
 
 export interface AdminDashboardResponse {
   resets: ResetRecord[];
@@ -40,6 +40,8 @@ export interface CreateManualResetInput {
   tweetText: string;
   summary: string | null;
   resetAt: string;
+  kind?: ResetKind;
+  plans?: string[];
   sendPush?: boolean;
 }
 
@@ -47,6 +49,8 @@ export interface UpdateManualResetInput {
   tweetText?: string;
   summary?: string | null;
   resetAt?: string;
+  kind?: ResetKind;
+  plans?: string[];
 }
 
 export class AdminApiError extends Error {

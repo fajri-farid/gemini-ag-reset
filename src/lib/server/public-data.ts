@@ -8,6 +8,7 @@ import {
   computeMetrics,
 } from "@/lib/metrics";
 import { paginateResetFeed } from "@/lib/reset-feed";
+import { normalizeResetKind, normalizeResetPlans } from "@/lib/reset-meta";
 import {
   HOME_VISIBLE_NOTES,
   NOTES_PAGE_SIZE,
@@ -123,8 +124,15 @@ export async function getCachedPublicTrackerData(): Promise<PublicTrackerPayload
 export async function getCachedLatestPublicReset(): Promise<ResetEvidence | null> {
   const [latest] = await getCachedResetArchive();
   if (!latest) return null;
-  const { tweetId, tweetUrl, tweetText, resetAt } = latest;
-  return { tweetId, tweetUrl, tweetText, resetAt };
+  const { tweetId, tweetUrl, tweetText, resetAt, kind, plans } = latest;
+  return {
+    tweetId,
+    tweetUrl,
+    tweetText,
+    resetAt,
+    kind: normalizeResetKind(kind),
+    plans: normalizeResetPlans(plans),
+  };
 }
 
 export async function getCachedPublicTrackerHomeData(): Promise<PublicTrackerHomeData> {
@@ -152,12 +160,14 @@ export async function getCachedPublicTrackerHomeData(): Promise<PublicTrackerHom
     feed: paginateResetFeed(resets, 5),
     heatmapResets: resets
       .filter(({ resetAt }) => Date.parse(resetAt) >= cutoff)
-      .map(({ tweetId, tweetUrl, tweetText, resetAt }) => ({
+      .map(({ tweetId, tweetUrl, tweetText, resetAt, kind, plans }) => ({
         tweetId,
         tweetUrl,
         tweetText:
           tweetText.length > 180 ? `${tweetText.slice(0, 179)}…` : tweetText,
         resetAt,
+        kind: normalizeResetKind(kind),
+        plans: normalizeResetPlans(plans),
       })),
     historicalMetrics: computeHistoricalMetrics(resets),
     syncStatus: { ...syncStatus, trackingStartedAt },

@@ -13,18 +13,47 @@ export function KeyMetricsStrip({
   dict,
   locale,
 }: KeyMetricsStripProps) {
+  const breakdown = metrics.breakdown;
+  const breakdownParts = breakdown
+    ? [
+        {
+          text: `${breakdown.regular} ${dict.metrics.regularUnit}`,
+          tone: "text-gemini-blue",
+        },
+        ...(breakdown.banked > 0
+          ? [
+              {
+                text: `${breakdown.banked} ${dict.metrics.bankedUnit}`,
+                tone: "text-gemini-violet",
+              },
+            ]
+          : []),
+        ...(breakdown.both > 0
+          ? [
+              {
+                text: `${breakdown.both} ${dict.metrics.hybridUnit}`,
+                tone: "text-ink",
+              },
+            ]
+          : []),
+      ]
+    : null;
+
   const cards = [
     {
       label: dict.metrics.totalResets,
       value: String(metrics.total),
+      showBreakdown: Boolean(breakdownParts && breakdownParts.length > 0),
     },
     {
       label: dict.metrics.avgInterval,
       value: formatDaysMetric(metrics.avgIntervalDays, locale),
+      showBreakdown: false,
     },
     {
       label: dict.metrics.longestWait,
       value: formatDaysMetric(metrics.longestWaitDays, locale),
+      showBreakdown: false,
     },
   ];
 
@@ -42,6 +71,20 @@ export function KeyMetricsStrip({
             <p className="mt-2 text-3xl font-extrabold tabular-nums tracking-tight text-ink sm:text-4xl">
               {card.value}
             </p>
+            {card.showBreakdown && breakdownParts && (
+              <p className="mt-2 flex flex-wrap items-center gap-x-1.5 font-mono text-xs font-semibold text-ink-muted">
+                {breakdownParts.map((part, idx) => (
+                  <span key={part.text} className="inline-flex items-center gap-1.5">
+                    {idx > 0 && (
+                      <span aria-hidden="true" className="text-ink/30">
+                        ·
+                      </span>
+                    )}
+                    <span className={part.tone}>{part.text}</span>
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
         ))}
       </div>

@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
+import { normalizeResetKind, normalizeResetPlans } from "@/lib/reset-meta";
 import type { ResetRecord } from "@/lib/types";
 import { getAdminFirestore } from "./firebase-admin";
 import {
@@ -23,7 +24,13 @@ function pushJobCollection() {
 
 export function createPushJob(reset: ResetRecord, now: number) {
   return {
-    reset: { tweetId: reset.tweetId, tweetText: reset.tweetText, summary: reset.summary },
+    reset: {
+      tweetId: reset.tweetId,
+      tweetText: reset.tweetText,
+      summary: reset.summary,
+      kind: normalizeResetKind(reset.kind),
+      plans: normalizeResetPlans(reset.plans),
+    },
     createdAt: now,
     dueAt: now,
     cursor: null as string | null,
