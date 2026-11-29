@@ -5,6 +5,21 @@ All notable changes to **Gemini Resets** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-11-29
+
+Tell at a glance whether a Gemini quota announcement is a regular reset, a banked reset, or both, and which plans are included.
+
+### Added
+
+- **Banked and hybrid reset badges** on the home page status card, daily heatmap, and announcements archive (`BANKED RESET` and `RESET + BANKED`), while keeping the view clean until a banked reset is recorded.
+- **Plan labels** (such as **Ultra only** or **Pro & Ultra**) whenever an announcement applies only to specific paid plans, without adding extra labels for resets that apply to everyone.
+- **Color-coded heatmap cells** distinguishing **Regular**, **Banked**, and days with **Both** using a diagonal split, with each legend item appearing only when that type exists in the history.
+- **Reset type breakdown** under **Resets** once banked or hybrid resets are recorded.
+
+### Improved
+
+- **Share cards, link previews, suggested messages, and browser notifications** now include the reset type and affected plan when specific, and keep banked reset announcement cards fresh for 24 hours.
+
 ## [0.4.0] - 2026-11-28
 
 Get a browser notification when a Gemini quota reset is announced in Antigravity.
@@ -52,6 +67,7 @@ First public release of **Gemini Resets** for tracking `@_mohansolo` Gemini quot
 - Automated hourly checks for new reset announcements with a live "Last checked" status indicator.
 - Version badge and dedicated `/changelog` page to follow future product updates.
 
+[0.5.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.1.0...v0.2.0

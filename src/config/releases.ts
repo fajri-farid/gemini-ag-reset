@@ -1,6 +1,6 @@
 import { siteConfig } from "@/config/site";
 
-export const CURRENT_VERSION = "0.4.0";
+export const CURRENT_VERSION = "0.5.0";
 export const CURRENT_TAG = `v${CURRENT_VERSION}`;
 
 export type ReleaseChangeCategory = "added" | "improved" | "fixed";
@@ -32,10 +32,49 @@ export function getGitHubReleaseUrl(tag: string): string {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: "0.5.0",
+    tag: "v0.5.0",
+    publishedOn: "2026-11-29",
+    isLatest: true,
+    content: {
+      en: {
+        title: "Banked Resets & Plan Labels",
+        summary:
+          "Tell at a glance whether a Gemini quota announcement is a regular reset, a banked reset, or both, and which plans are included.",
+        sections: {
+          added: [
+            "Banked and hybrid reset badges on the home page status card, daily heatmap, and announcements archive (BANKED RESET and RESET + BANKED), while keeping the view clean until a banked reset is recorded.",
+            "Plan labels (such as Ultra only or Pro & Ultra) whenever an announcement applies only to specific paid plans, without adding extra labels for resets that apply to everyone.",
+            "Color-coded heatmap cells distinguishing Regular, Banked, and days with Both using a diagonal split, with each legend item appearing only when that type exists in the history.",
+            "Reset type breakdown under Resets once banked or hybrid resets are recorded.",
+          ],
+          improved: [
+            "Share cards, link previews, suggested messages, and browser notifications now include the reset type and affected plan when specific, and keep banked reset announcement cards fresh for 24 hours.",
+          ],
+        },
+      },
+      id: {
+        title: "Banked Reset & Label Paket",
+        summary:
+          "Lihat sekilas apakah pengumuman kuota Gemini berupa reset reguler, banked reset, atau keduanya, beserta paket yang mendapatkannya.",
+        sections: {
+          added: [
+            "Badge BANKED RESET dan RESET + BANKED di kartu status beranda, heatmap harian, dan arsip pengumuman, sambil menjaga tampilan tetap bersih sebelum ada banked reset yang tercatat.",
+            "Label paket (seperti Khusus Ultra atau Pro & Ultra) saat pengumuman hanya berlaku untuk paket berbayar tertentu, tanpa menambah label ekstra untuk reset yang berlaku bagi semua pengguna.",
+            "Warna kotak heatmap untuk membedakan Reguler, Banked, dan hari dengan Keduanya (belahan diagonal), dengan legenda yang hanya tampil saat jenis tersebut sudah ada di riwayat.",
+            "Rincian jenis reset di bawah Total reset begitu ada banked reset atau pengumuman gabungan yang tercatat.",
+          ],
+          improved: [
+            "Kartu bagikan, pratinjau tautan, pesan siap salin, dan notifikasi browser kini menyertakan jenis reset serta paket terkait bila spesifik, dan kartu pengumuman banked reset tetap aktif selama 24 jam.",
+          ],
+        },
+      },
+    },
+  },
+  {
     version: "0.4.0",
     tag: "v0.4.0",
     publishedOn: "2026-11-28",
-    isLatest: true,
     content: {
       en: {
         title: "Reset Alerts",
