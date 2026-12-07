@@ -32,18 +32,82 @@ interface SocialDataSearchResponse {
 
 const NUMERIC_ID_REGEX = /^\d+$/;
 const SOCIALDATA_TIMEOUT_MS = 15_000;
+const SOCIALDATA_RETRY_DELAY_MS = 2_500;
+const SOCIALDATA_RETRY_ELAPSED_LIMIT_MS = 11_000;
+
+function delay(ms: number): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function isRetryableSocialDataError(error: unknown): boolean {
+  if (!(error instanceof SyncProviderError)) {
+    return false;
+  }
+  if (error.code === "network_error") {
+    return true;
+  }
+  return (
+    error.upstreamHttpStatus !== undefined &&
+    error.upstreamHttpStatus >= 500
+  );
+}
 
 export class SocialDataXProvider implements XDataProvider {
   private readonly apiKey: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly retryDelayMs: number;
+  private readonly now: () => number;
 
-  constructor(options?: { apiKey?: string; fetchImpl?: typeof fetch }) {
+  constructor(options?: {
+    apiKey?: string;
+    fetchImpl?: typeof fetch;
+    retryDelayMs?: number;
+    now?: () => number;
+  }) {
     this.apiKey = (
       options?.apiKey ??
       process.env.SOCIALDATA_API_KEY ??
       ""
     ).trim();
     this.fetchImpl = options?.fetchImpl ?? fetch;
+    this.retryDelayMs = Math.max(0, options?.retryDelayMs ?? SOCIALDATA_RETRY_DELAY_MS);
+    this.now = options?.now ?? (() => Date.now());
+  }
+
+  private async requestSearchResponse(url: string): Promise<{
+    response: Response;
+    signal: AbortSignal;
+  }> {
+    const signal = AbortSignal.timeout(SOCIALDATA_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await this.fetchImpl(url, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+        signal,
+      });
+    } catch {
+      if (signal.aborted) {
+        throw new SyncProviderError("timeout", "SocialData request timed out.");
+      }
+      throw new SyncProviderError("network_error", "Could not connect to SocialData.");
+    }
+
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw upstreamHttpError("SocialData", response.status);
+    }
+
+    return { response, signal };
   }
 
   async fetchNewTweets(
@@ -71,30 +135,24 @@ export class SocialDataXProvider implements XDataProvider {
       type: "Latest",
     });
 
-    const signal = AbortSignal.timeout(SOCIALDATA_TIMEOUT_MS);
+    const searchUrl = `https://api.socialdata.tools/twitter/search?${searchParams.toString()}`;
+    const firstAttemptStartedAt = this.now();
     let response: Response;
-    try {
-      response = await this.fetchImpl(
-        `https://api.socialdata.tools/twitter/search?${searchParams.toString()}`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${this.apiKey}`,
-            Accept: "application/json",
-          },
-          cache: "no-store",
-          signal,
-        },
-      );
-    } catch {
-      if (signal.aborted) {
-        throw new SyncProviderError("timeout", "SocialData request timed out.");
-      }
-      throw new SyncProviderError("network_error", "Could not connect to SocialData.");
-    }
+    let signal: AbortSignal;
 
-    if (!response.ok) {
-      throw upstreamHttpError("SocialData", response.status);
+    try {
+      ({ response, signal } = await this.requestSearchResponse(searchUrl));
+    } catch (error) {
+      const elapsedMs = Math.max(0, this.now() - firstAttemptStartedAt);
+      if (
+        !isRetryableSocialDataError(error) ||
+        elapsedMs >= SOCIALDATA_RETRY_ELAPSED_LIMIT_MS
+      ) {
+        throw error;
+      }
+
+      await delay(this.retryDelayMs);
+      ({ response, signal } = await this.requestSearchResponse(searchUrl));
     }
 
     let payload: SocialDataSearchResponse | null;

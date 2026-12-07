@@ -152,8 +152,10 @@ export function TrackerPageClient({ initialData }: TrackerPageClientProps) {
         dict={dict}
         locale={locale}
         onLocaleChange={handleLocaleChange}
-        lastCheckedAt={initialData.syncStatus.lastCheckedAt}
-        lastStatus={initialData.syncStatus.lastStatus}
+        lastCheckedAt={
+          initialData.syncStatus.lastSucceededAt ??
+          initialData.syncStatus.lastCheckedAt
+        }
         initialSiteLoveCount={initialData.siteLoveCount}
         now={referenceNow}
       />

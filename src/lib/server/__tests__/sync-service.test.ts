@@ -54,6 +54,7 @@ describe("runSync", () => {
 
     const status = await repo.getSyncStatus();
     expect(status.lastCheckedAt).toBe("2026-11-26T12:00:00.000Z");
+    expect(status.lastSucceededAt).toBe("2026-11-26T12:00:00.000Z");
     expect(status.lastStatus).toBe("ok");
   });
 
@@ -135,8 +136,13 @@ describe("runSync", () => {
     );
   });
 
-  it("records x_fetch error without overwriting existing resets", async () => {
+  it("records x_fetch error without overwriting existing resets, lastSucceededAt, or revalidating public cache", async () => {
     const repo = new InMemoryResetRepository({
+      syncStatus: {
+        lastCheckedAt: "2026-11-26T11:55:00.000Z",
+        lastSucceededAt: "2026-11-26T11:55:00.000Z",
+        lastStatus: "ok",
+      },
       resets: [
         {
           tweetId: "1860000000000000100",
@@ -151,6 +157,7 @@ describe("runSync", () => {
         },
       ],
     });
+    const onRevalidate = vi.fn();
 
     const result = await runSync({
       trigger: "cron",
@@ -165,6 +172,8 @@ describe("runSync", () => {
           return { isReset: false, confidence: 0, summary: null };
         },
       },
+      onRevalidate,
+      now: () => new Date("2026-11-26T12:00:00.000Z"),
     });
 
     expect(result.log.status).toBe("error");
@@ -177,7 +186,12 @@ describe("runSync", () => {
     });
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(result.log.id));
     expect(await repo.listSyncLogs()).toEqual([result.log]);
-    expect((await repo.getSyncStatus()).lastStatus).toBe("error");
+    expect(await repo.getSyncStatus()).toMatchObject({
+      lastStatus: "error",
+      lastCheckedAt: "2026-11-26T12:00:00.000Z",
+      lastSucceededAt: "2026-11-26T11:55:00.000Z",
+    });
+    expect(onRevalidate).not.toHaveBeenCalled();
     expect(await repo.listResets()).toHaveLength(1);
   });
 

@@ -20,7 +20,7 @@ import {
   MAX_DAILY_SITE_LOVES,
   MAX_LOVE_DELTA_PER_REQUEST,
 } from "@/lib/sticky-notes";
-import type { Locale, SyncStatusState } from "@/lib/types";
+import type { Locale } from "@/lib/types";
 
 interface LoveBurst {
   id: number;
@@ -83,7 +83,6 @@ interface TrackerHeaderProps {
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
   lastCheckedAt: string | null;
-  lastStatus: SyncStatusState;
   initialSiteLoveCount: number;
   now: Date;
 }
@@ -93,18 +92,12 @@ export function TrackerHeader({
   locale,
   onLocaleChange,
   lastCheckedAt,
-  lastStatus,
   initialSiteLoveCount,
   now,
 }: TrackerHeaderProps) {
-  const statusText =
-    lastStatus === "error"
-      ? dict.header.checkingDelayed
-      : lastCheckedAt
-        ? `${dict.header.lastCheckedPrefix} ${formatShortMinutesAgo(lastCheckedAt, locale, now)}`
-        : dict.header.neverChecked;
-
-  const isDelayed = lastStatus === "error";
+  const statusText = lastCheckedAt
+    ? `${dict.header.lastCheckedPrefix} ${formatShortMinutesAgo(lastCheckedAt, locale, now)}`
+    : dict.header.neverChecked;
   const [displayLoveCount, setDisplayLoveCount] = useState(initialSiteLoveCount);
   const [dailyDay, setDailyDay] = useState("");
   const [dailyMyLikes, setDailyMyLikes] = useState(0);
@@ -320,9 +313,7 @@ export function TrackerHeader({
       <div className="flex flex-wrap items-center gap-3">
         <div className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-surface px-3.5 py-1.5 font-mono text-xs font-medium text-ink shadow-[2px_2px_0px_#111111]">
           <span
-            className={`h-2.5 w-2.5 shrink-0 rounded-full border border-ink ${
-              isDelayed ? "bg-warning" : "bg-reset-live"
-            }`}
+            className="h-2.5 w-2.5 shrink-0 rounded-full border border-ink bg-reset-live"
             aria-hidden="true"
           />
           <span>{statusText}</span>

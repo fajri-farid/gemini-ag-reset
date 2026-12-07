@@ -66,9 +66,14 @@ async function getCachedPublicSyncStatus(): Promise<
   "use cache";
   cacheLife(PUBLIC_CACHE_LIFE);
   cacheTag(STATUS_CACHE_TAG);
-  const { lastCheckedAt, lastStatus, trackingStartedAt } =
+  const { lastCheckedAt, lastSucceededAt, lastStatus, trackingStartedAt } =
     await getResetRepository().getSyncStatus();
-  return { lastCheckedAt, lastStatus, trackingStartedAt };
+  return {
+    lastCheckedAt,
+    lastSucceededAt: lastSucceededAt ?? null,
+    lastStatus,
+    trackingStartedAt,
+  };
 }
 
 async function getCachedSiteStats(): Promise<SiteStats> {

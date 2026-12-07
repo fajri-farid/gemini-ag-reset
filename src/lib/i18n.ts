@@ -11,7 +11,6 @@ export interface Dictionary {
     skipToContent: string;
     tagline: string;
     lastCheckedPrefix: string;
-    checkingDelayed: string;
     neverChecked: string;
     viewProfile: string;
     languageSwitchLabel: string;
@@ -207,7 +206,6 @@ const EN_DICTIONARY: Dictionary = {
     tagline:
       "We watch @_mohansolo for Gemini quota resets in Antigravity, so you don't have to.",
     lastCheckedPrefix: "Last checked:",
-    checkingDelayed: "Check delayed · showing saved data",
     neverChecked: "Not checked yet",
     viewProfile: "@_mohansolo on X",
     languageSwitchLabel: "Language",
@@ -427,7 +425,6 @@ const ID_DICTIONARY: Dictionary = {
     tagline:
       "Kami memantau @_mohansolo untuk pengumuman reset kuota Gemini di Antigravity, biar kamu tidak perlu cek manual.",
     lastCheckedPrefix: "Terakhir dicek:",
-    checkingDelayed: "Pengecekan tertunda · menampilkan data tersimpan",
     neverChecked: "Belum pernah dicek",
     viewProfile: "@_mohansolo di X",
     languageSwitchLabel: "Bahasa",

@@ -49,6 +49,7 @@ export interface ResetFeedPage {
 
 export interface SyncStatus {
   lastCheckedAt: string | null;
+  lastSucceededAt?: string | null;
   lastSeenTweetId: string | null;
   lastStatus: SyncStatusState;
   lastErrorMessage: string | null;
@@ -129,7 +130,7 @@ export interface PublicTrackerPayload {
   heroState: HeroState;
   syncStatus: Pick<
     SyncStatus,
-    "lastCheckedAt" | "lastStatus" | "trackingStartedAt"
+    "lastCheckedAt" | "lastSucceededAt" | "lastStatus" | "trackingStartedAt"
   >;
   generatedAt: string;
 }

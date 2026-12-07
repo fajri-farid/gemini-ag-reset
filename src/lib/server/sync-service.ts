@@ -89,7 +89,7 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
 
   let repo: ResetRepository | undefined;
   let statusLoaded = false;
-  let statusUpdated = false;
+  let publicStatusChanged = false;
   let fetchedCount = 0;
   let skippedCount = 0;
   const evaluatedTweets: EvaluatedTweetLog[] = [];
@@ -192,13 +192,15 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
 
     if (!dryRun) {
       beginOperation("update_sync_status");
+      const checkedAt = now().toISOString();
       await repo.updateSyncStatus({
-        lastCheckedAt: now().toISOString(),
+        lastCheckedAt: checkedAt,
+        lastSucceededAt: checkedAt,
         lastSeenTweetId: getHighestTweetId(fetchedTweets, status.lastSeenTweetId),
         lastStatus: "ok",
         lastErrorMessage: null,
       });
-      statusUpdated = true;
+      publicStatusChanged = true;
     }
   } catch (error) {
     failure = describeSyncError(operation, error, elapsed(operationStartedAt));
@@ -213,13 +215,12 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
         lastStatus: "error",
         lastErrorMessage: failure.message,
       });
-      statusUpdated = true;
     } catch (error) {
       reportWarning("update_sync_status", error);
     }
   }
 
-  if (!dryRun && (statusUpdated || savedResets.length > 0)) {
+  if (!dryRun && (publicStatusChanged || savedResets.length > 0)) {
     try {
       options.onRevalidate?.(savedResets.length > 0);
     } catch (error) {

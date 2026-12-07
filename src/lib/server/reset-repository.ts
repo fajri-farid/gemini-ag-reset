@@ -54,6 +54,7 @@ export interface UpdateResetPatch {
 
 export interface UpdateSyncStatusPatch {
   lastCheckedAt?: string | null;
+  lastSucceededAt?: string | null;
   lastSeenTweetId?: string | null;
   lastStatus?: SyncStatusState;
   lastErrorMessage?: string | null;
@@ -86,6 +87,7 @@ function getDefaultTrackingStartIso(now: Date = new Date()): string {
 function createDefaultSyncStatus(now: Date = new Date()): SyncStatus {
   return {
     lastCheckedAt: null,
+    lastSucceededAt: null,
     lastSeenTweetId: null,
     lastStatus: "ok",
     lastErrorMessage: null,
@@ -391,6 +393,10 @@ export class FirestoreResetRepository implements ResetRepository {
         data.lastCheckedAt === null || data.lastCheckedAt === undefined
           ? null
           : toIsoString(data.lastCheckedAt, defaults.trackingStartedAt),
+      lastSucceededAt:
+        data.lastSucceededAt === null || data.lastSucceededAt === undefined
+          ? null
+          : toIsoString(data.lastSucceededAt, "") || null,
       lastSeenTweetId:
         typeof data.lastSeenTweetId === "string" ? data.lastSeenTweetId : null,
       lastStatus: data.lastStatus === "error" ? "error" : "ok",

@@ -81,16 +81,20 @@ describe("InMemoryResetRepository", () => {
 
     expect(initial.lastStatus).toBe("ok");
     expect(initial.lastCheckedAt).toBeNull();
+    expect(initial.lastSucceededAt).toBeNull();
     expect(initial.trackingStartedAt).toMatch(/^\d{4}-\d{2}-01T00:00:00\.000Z$/);
 
     const updated = await repo.updateSyncStatus({
       lastCheckedAt: "2026-11-26T10:00:00.000Z",
+      lastSucceededAt: "2026-11-26T09:55:00.000Z",
       lastSeenTweetId: "1002",
       lastStatus: "error",
       lastErrorMessage: "Upstream timeout",
     });
 
     expect(updated.lastStatus).toBe("error");
+    expect(updated.lastCheckedAt).toBe("2026-11-26T10:00:00.000Z");
+    expect(updated.lastSucceededAt).toBe("2026-11-26T09:55:00.000Z");
     expect(updated.lastSeenTweetId).toBe("1002");
     expect(updated.trackingStartedAt).toBe(initial.trackingStartedAt);
   });
