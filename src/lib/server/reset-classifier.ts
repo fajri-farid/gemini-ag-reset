@@ -6,9 +6,11 @@ import {
   normalizeResetPlans,
 } from "@/lib/reset-meta";
 import type { ClassifierResetKind } from "@/lib/types";
+import { SyncProviderError, upstreamHttpError } from "./sync-diagnostics";
 
 export const RESET_CONFIDENCE_THRESHOLD = 0.85;
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_TIMEOUT_MS = 20_000;
 
 export interface ClassificationResult {
   isReset: boolean;
@@ -62,7 +64,10 @@ export class GeminiResetClassifier implements ResetClassifier {
 
   async classify(tweetText: string): Promise<ClassificationResult> {
     if (!this.apiKey) {
-      throw new Error("GEMINI_API_KEY is not configured.");
+      throw new SyncProviderError("missing_config", "GEMINI_API_KEY is not configured.");
+    }
+    if (!this.model) {
+      throw new SyncProviderError("missing_config", "Gemini model is not configured.");
     }
 
     const trimmedTweet = tweetText.trim();
@@ -77,6 +82,7 @@ export class GeminiResetClassifier implements ResetClassifier {
     }
 
     const ai = new GoogleGenAI({ apiKey: this.apiKey });
+    const signal = AbortSignal.timeout(GEMINI_TIMEOUT_MS);
     const interaction = await ai.interactions.create({
       model: this.model,
       system_instruction: CLASSIFIER_SYSTEM_PROMPT,
@@ -109,21 +115,38 @@ export class GeminiResetClassifier implements ResetClassifier {
           ],
         },
       },
+    }, { signal }).catch((error: unknown) => {
+      if (signal.aborted || (error instanceof Error && error.name === "APIConnectionTimeoutError")) {
+        throw new SyncProviderError("timeout", "Gemini request timed out.");
+      }
+      if (error && typeof error === "object" && "status" in error && typeof error.status === "number") {
+        const body = "error" in error ? error.error : null;
+        const code = body && typeof body === "object" && "code" in body ? body.code : undefined;
+        throw upstreamHttpError("Gemini", error.status, code);
+      }
+      if (error instanceof Error && (error.name === "APIConnectionError" || error instanceof TypeError)) {
+        throw new SyncProviderError("network_error", "Could not connect to Gemini.");
+      }
+      throw error;
     });
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      throw new Error("Gemini returned an empty classification response.");
+      throw new SyncProviderError("invalid_response", "Gemini returned an empty classification response.");
     }
 
     let parsedJson: unknown;
     try {
       parsedJson = JSON.parse(rawText);
     } catch {
-      throw new Error("Gemini returned non-JSON classification output.");
+      throw new SyncProviderError("invalid_response", "Gemini returned non-JSON classification output.");
     }
 
-    const validated = ClassifierResponseSchema.parse(parsedJson);
+    const parsed = ClassifierResponseSchema.safeParse(parsedJson);
+    if (!parsed.success) {
+      throw new SyncProviderError("invalid_response", "Gemini classification did not match the expected schema.");
+    }
+    const validated = parsed.data;
     const kind = normalizeClassifierResetKind(
       validated.reset_kind,
       validated.is_reset,

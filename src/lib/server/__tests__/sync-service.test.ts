@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResetClassifier } from "../reset-classifier";
 import { InMemoryResetRepository } from "../reset-repository";
+import { upstreamHttpError } from "../sync-diagnostics";
 import { runSync } from "../sync-service";
 import type { FetchedTweet, XDataProvider } from "../x-provider";
 
@@ -18,6 +19,14 @@ function makeTweet(
 }
 
 describe("runSync", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it("updates lastCheckedAt, revalidates, and logs ok with no new tweets", async () => {
     const repo = new InMemoryResetRepository();
     const archiveInvalidations: boolean[] = [];
@@ -39,6 +48,7 @@ describe("runSync", () => {
 
     expect(result.log.status).toBe("ok");
     expect(result.log.savedCount).toBe(0);
+    expect(result.log.failure).toBeUndefined();
     expect(result.savedResets).toHaveLength(0);
     expect(archiveInvalidations).toEqual([false]);
 
@@ -147,7 +157,7 @@ describe("runSync", () => {
       repository: repo,
       xProvider: {
         async fetchNewTweets() {
-          throw new Error("SocialData timeout");
+          throw upstreamHttpError("SocialData", 500);
         },
       },
       classifier: {
@@ -159,9 +169,81 @@ describe("runSync", () => {
 
     expect(result.log.status).toBe("error");
     expect(result.log.errorStage).toBe("x_fetch");
-    expect(result.log.errorMessage).toContain("SocialData timeout");
+    expect(result.log.failure).toMatchObject({
+      source: "SocialData",
+      operation: "search_tweets",
+      code: "upstream_error",
+      upstreamHttpStatus: 500,
+    });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(result.log.id));
+    expect(await repo.listSyncLogs()).toEqual([result.log]);
     expect((await repo.getSyncStatus()).lastStatus).toBe("error");
     expect(await repo.listResets()).toHaveLength(1);
+  });
+
+  it("reports the provider failure before attempting Firestore recovery and preserves it if recovery fails", async () => {
+    const repo = new InMemoryResetRepository({ syncStatus: { lastSeenTweetId: "1001" } });
+    const runId = "test-cron-run";
+    vi.spyOn(repo, "updateSyncStatus").mockImplementationOnce(async () => {
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"upstreamHttpStatus":500'));
+      throw Object.assign(new Error("internal-database-detail"), { code: 14 });
+    });
+    vi.spyOn(repo, "appendSyncLog").mockRejectedValueOnce(new Error("internal-log-detail"));
+
+    const result = await runSync({
+      trigger: "cron",
+      runId,
+      repository: repo,
+      xProvider: {
+        async fetchNewTweets() { throw upstreamHttpError("SocialData", 500); },
+      },
+    });
+
+    expect(result.log).toMatchObject({
+      id: runId,
+      status: "error",
+      errorStage: "x_fetch",
+      failure: { upstreamHttpStatus: 500 },
+      warnings: [
+        { operation: "update_sync_status", code: "unavailable" },
+        { operation: "write_sync_log", code: "operation_failed" },
+      ],
+    });
+    expect(vi.mocked(console.error).mock.calls[0][0]).toContain(runId);
+    expect(console.warn).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(result)).not.toContain("internal-");
+    expect((await repo.getSyncStatus()).lastSeenTweetId).toBe("1001");
+  });
+
+  it("identifies a failed Firestore status read before any provider request", async () => {
+    const repo = new InMemoryResetRepository();
+    const provider = { fetchNewTweets: vi.fn<XDataProvider["fetchNewTweets"]>() };
+    vi.spyOn(repo, "getSyncStatus").mockRejectedValueOnce({ code: 7 });
+
+    const result = await runSync({ trigger: "cron", repository: repo, xProvider: provider });
+
+    expect(provider.fetchNewTweets).not.toHaveBeenCalled();
+    expect(result.log.failure).toMatchObject({
+      source: "Firestore",
+      operation: "read_sync_status",
+      code: "forbidden",
+    });
+    expect(await repo.listSyncLogs()).toEqual([result.log]);
+  });
+
+  it("reports a failed log write even when the reset check succeeded", async () => {
+    const repo = new InMemoryResetRepository();
+    vi.spyOn(repo, "appendSyncLog").mockRejectedValueOnce(new Error("log failed"));
+
+    const result = await runSync({
+      trigger: "cron",
+      repository: repo,
+      xProvider: { fetchNewTweets: async () => [] },
+    });
+
+    expect(result.log.status).toBe("error");
+    expect(result.log.failure).toMatchObject({ operation: "write_sync_log", source: "Firestore" });
+    expect((await repo.getSyncStatus()).lastStatus).toBe("ok");
   });
 
   it("records gemini error without overwriting existing resets", async () => {

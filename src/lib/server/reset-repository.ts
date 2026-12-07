@@ -1,5 +1,4 @@
 import "server-only";
-import crypto from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { sortResetsDescending } from "@/lib/metrics";
 import { normalizeResetKind, normalizeResetPlans } from "@/lib/reset-meta";
@@ -9,14 +8,18 @@ import type {
   ResetKind,
   ResetRecord,
   ResetSource,
-  SyncErrorStage,
   SyncLog,
   SyncStatus,
   SyncStatusState,
-  SyncTrigger,
 } from "@/lib/types";
 import { getAdminFirestore, isFirebaseAdminConfigured } from "./firebase-admin";
 import { createPushJob, PUSH_JOBS_COLLECTION } from "./push-outbox";
+import {
+  createSyncRunId,
+  describeSyncError,
+  readStoredSyncIssue,
+  reportSyncIssue,
+} from "./sync-diagnostics";
 
 export const MAX_SYNC_LOGS = 50;
 
@@ -57,18 +60,7 @@ export interface UpdateSyncStatusPatch {
   trackingStartedAt?: string;
 }
 
-export interface AppendSyncLogInput {
-  ranAt: string;
-  trigger: SyncTrigger;
-  status: SyncStatusState;
-  fetchedCount: number;
-  savedCount: number;
-  skippedCount: number;
-  durationMs: number;
-  errorStage: SyncErrorStage;
-  errorMessage: string | null;
-  evaluatedTweets: EvaluatedTweetLog[];
-}
+export type AppendSyncLogInput = Omit<SyncLog, "id"> & { id?: string };
 
 export interface ResetRepository {
   listResets(): Promise<ResetRecord[]>;
@@ -118,6 +110,15 @@ function sortLogsDescending(logs: readonly SyncLog[]): SyncLog[] {
   });
 }
 
+function cloneSyncLog(log: SyncLog): SyncLog {
+  return {
+    ...log,
+    evaluatedTweets: log.evaluatedTweets.map((tweet) => ({ ...tweet })),
+    ...(log.failure && { failure: { ...log.failure } }),
+    ...(log.warnings && { warnings: log.warnings.map((warning) => ({ ...warning })) }),
+  };
+}
+
 function toIsoString(value: unknown, fallback: string): string {
   if (typeof value === "string" && value.trim()) {
     return value;
@@ -153,7 +154,7 @@ export class InMemoryResetRepository implements ResetRepository {
       ...initial?.syncStatus,
     };
     if (initial?.syncLogs) {
-      this.syncLogs = sortLogsDescending(initial.syncLogs).slice(
+      this.syncLogs = sortLogsDescending(initial.syncLogs.map(cloneSyncLog)).slice(
         0,
         MAX_SYNC_LOGS,
       );
@@ -235,29 +236,20 @@ export class InMemoryResetRepository implements ResetRepository {
   }
 
   async appendSyncLog(input: AppendSyncLogInput): Promise<SyncLog> {
-    const log: SyncLog = {
-      id: `${input.ranAt.replace(/[:.]/g, "-")}-${crypto.randomUUID().slice(0, 8)}`,
+    const log = cloneSyncLog({
       ...input,
-      evaluatedTweets: input.evaluatedTweets.map((item) => ({ ...item })),
-    };
+      id: input.id ?? createSyncRunId(input.ranAt),
+    });
 
-    this.syncLogs = sortLogsDescending([log, ...this.syncLogs]).slice(
-      0,
-      MAX_SYNC_LOGS,
-    );
+    const otherLogs = this.syncLogs.filter((item) => item.id !== log.id);
+    this.syncLogs = sortLogsDescending([log, ...otherLogs]).slice(0, MAX_SYNC_LOGS);
 
-    return {
-      ...log,
-      evaluatedTweets: log.evaluatedTweets.map((item) => ({ ...item })),
-    };
+    return cloneSyncLog(log);
   }
 
   async listSyncLogs(limit?: number): Promise<SyncLog[]> {
     const safeLimit = clampLogsLimit(limit);
-    return this.syncLogs.slice(0, safeLimit).map((item) => ({
-      ...item,
-      evaluatedTweets: item.evaluatedTweets.map((t) => ({ ...t })),
-    }));
+    return this.syncLogs.slice(0, safeLimit).map(cloneSyncLog);
   }
 }
 
@@ -429,22 +421,28 @@ export class FirestoreResetRepository implements ResetRepository {
   }
 
   async appendSyncLog(input: AppendSyncLogInput): Promise<SyncLog> {
-    const id = `${input.ranAt.replace(/[:.]/g, "-")}-${crypto.randomUUID().slice(0, 8)}`;
+    const id = input.id ?? createSyncRunId(input.ranAt);
     const log: SyncLog = {
-      id,
       ...input,
+      id,
     };
 
     const collection = this.db.collection(COLLECTIONS.syncLogs);
     await collection.doc(id).set(log);
 
-    const orderedSnap = await collection.orderBy("ranAt", "desc").get();
-    if (orderedSnap.docs.length > MAX_SYNC_LOGS) {
-      const batch = this.db.batch();
-      for (const staleDoc of orderedSnap.docs.slice(MAX_SYNC_LOGS)) {
-        batch.delete(staleDoc.ref);
+    try {
+      const orderedSnap = await collection.orderBy("ranAt", "desc").get();
+      if (orderedSnap.docs.length > MAX_SYNC_LOGS) {
+        const batch = this.db.batch();
+        for (const staleDoc of orderedSnap.docs.slice(MAX_SYNC_LOGS)) {
+          batch.delete(staleDoc.ref);
+        }
+        await batch.commit();
       }
-      await batch.commit();
+    } catch (error) {
+      const warning = describeSyncError("prune_sync_logs", error);
+      reportSyncIssue({ runId: id, trigger: log.trigger }, warning, { warning: true });
+      return { ...log, warnings: [...(log.warnings ?? []), warning] };
     }
 
     return log;
@@ -461,6 +459,15 @@ export class FirestoreResetRepository implements ResetRepository {
     const nowIso = new Date().toISOString();
     return snap.docs.map((doc) => {
       const data = doc.data();
+      const failure = readStoredSyncIssue(data.failure);
+      const warnings = Array.isArray(data.warnings)
+        ? data.warnings.map(readStoredSyncIssue).filter((issue) => issue !== undefined)
+        : [];
+      const legacyStage = data.errorStage === "x_fetch" ||
+        data.errorStage === "gemini" || data.errorStage === "db"
+        ? data.errorStage
+        : "none";
+
       return {
         id: typeof data.id === "string" ? data.id : doc.id,
         ranAt: toIsoString(data.ranAt, nowIso),
@@ -477,17 +484,15 @@ export class FirestoreResetRepository implements ResetRepository {
         skippedCount:
           typeof data.skippedCount === "number" ? data.skippedCount : 0,
         durationMs: typeof data.durationMs === "number" ? data.durationMs : 0,
-        errorStage:
-          data.errorStage === "x_fetch" ||
-          data.errorStage === "gemini" ||
-          data.errorStage === "db"
-            ? data.errorStage
-            : "none",
-        errorMessage:
-          typeof data.errorMessage === "string" ? data.errorMessage : null,
+        errorStage: failure?.stage ?? legacyStage,
+        errorMessage: failure?.message ?? (
+          typeof data.errorMessage === "string" ? data.errorMessage : null
+        ),
         evaluatedTweets: Array.isArray(data.evaluatedTweets)
           ? (data.evaluatedTweets as EvaluatedTweetLog[])
           : [],
+        ...(failure && { failure }),
+        ...(warnings.length > 0 && { warnings }),
       };
     });
   }

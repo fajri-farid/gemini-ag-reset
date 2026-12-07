@@ -46,6 +46,7 @@ import {
   getMissingFirebaseClientEnvVars,
 } from "@/lib/firebase-client";
 import { sortStickyNotes, type NotesCursor, type SiteStats, type StickyNote } from "@/lib/sticky-notes";
+import { formatSyncLogFailure } from "@/lib/sync-diagnostics";
 import type { Locale, ResetRecord, SyncLog, SyncStatus } from "@/lib/types";
 
 interface FeedbackBanner {
@@ -69,7 +70,9 @@ export function AdminAuthGate() {
   } | null>(null);
   const [resets, setResets] = useState<ResetRecord[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
-  const [logs, setLogs] = useState<SyncLog[]>([]);
+  const [logHistory, setLogHistory] = useState<{ logs: SyncLog[]; error?: string }>({
+    logs: [],
+  });
   const [notes, setNotes] = useState<StickyNote[]>([]);
   const [notesCursor, setNotesCursor] = useState<NotesCursor | null>(null);
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
@@ -95,13 +98,22 @@ export function AdminAuthGate() {
       const idToken = await currentUser.getIdToken();
       const [dashboard, logsResponse, nextPushStatus] = await Promise.all([
         fetchAdminDashboard(idToken),
-        fetchAdminLogs(idToken, 50),
+        fetchAdminLogs(idToken, 50).catch((error: unknown) => {
+          if (error instanceof AdminApiError && (error.status === 401 || error.status === 403)) {
+            throw error;
+          }
+          return { error: error instanceof Error ? error.message : "Could not load sync logs." };
+        }),
         fetchAdminPushStatus(idToken).catch(() => null),
       ]);
 
       setResets(dashboard.resets);
       setSyncStatus(dashboard.syncStatus);
-      setLogs(logsResponse.logs);
+      setLogHistory((current) =>
+        "logs" in logsResponse
+          ? { logs: logsResponse.logs }
+          : { ...current, error: logsResponse.error },
+      );
       setPushStatus(nextPushStatus);
     } catch (err) {
       if (err instanceof AdminApiError) {
@@ -137,7 +149,7 @@ export function AdminAuthGate() {
         setAccessError(null);
         setResets([]);
         setSyncStatus(null);
-        setLogs([]);
+        setLogHistory({ logs: [] });
         setNotes([]);
         setNotesCursor(null);
         setNotesError(null);
@@ -385,7 +397,7 @@ export function AdminAuthGate() {
           ? dryRun
             ? `Dry-Run completed (${result.log.fetchedCount} tweet evaluated, DB unchanged).`
             : `Live sync completed (saved ${result.log.savedCount} reset).`
-          : `Sync finished with error at stage "${result.log.errorStage}".`,
+          : formatSyncLogFailure(result.log),
       });
       return result;
     } catch (err) {
@@ -597,7 +609,7 @@ export function AdminAuthGate() {
               </span>
             </span>
             <span className="font-mono text-ink-muted">
-              {resets.length} resets · {notes.length} notes · {logs.length} logs
+              {resets.length} resets · {notes.length} notes · {logHistory.logs.length} logs
             </span>
           </div>
 
@@ -684,7 +696,7 @@ export function AdminAuthGate() {
             )}
           </details>
 
-          <AdminSyncLogsTable logs={logs} />
+          <AdminSyncLogsTable logs={logHistory.logs} loadError={logHistory.error} />
         </>
       )}
     </div>

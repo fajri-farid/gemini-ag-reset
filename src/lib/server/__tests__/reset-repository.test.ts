@@ -1,5 +1,11 @@
+import type { Firestore } from "firebase-admin/firestore";
 import { describe, expect, it } from "vitest";
-import { InMemoryResetRepository, MAX_SYNC_LOGS } from "../reset-repository";
+import {
+  FirestoreResetRepository,
+  InMemoryResetRepository,
+  MAX_SYNC_LOGS,
+} from "../reset-repository";
+import { createSyncIssue } from "../sync-diagnostics";
 
 describe("InMemoryResetRepository", () => {
   it("upserts resets idempotently by tweetId and preserves createdAt", async () => {
@@ -113,5 +119,39 @@ describe("InMemoryResetRepository", () => {
     expect(logs).toHaveLength(MAX_SYNC_LOGS);
     expect(logs[0].fetchedCount).toBe(55);
     expect(logs[logs.length - 1].fetchedCount).toBe(6);
+  });
+});
+
+describe("Firestore sync history diagnostics", () => {
+  it("reads structured failures and warnings alongside older log records", async () => {
+    const legacyLog = {
+      ranAt: "2026-12-05T02:00:00.000Z",
+      trigger: "cron",
+      status: "error",
+      errorStage: "x_fetch",
+      errorMessage: "SocialData API responded with HTTP 500",
+    };
+    const failure = createSyncIssue("search_tweets", "upstream_error", {
+      message: legacyLog.errorMessage,
+      upstreamHttpStatus: 500,
+      durationMs: 6201,
+    });
+    const warning = createSyncIssue("update_sync_status", "unavailable");
+    const id = "structured-run";
+    const docs = [
+      { id, data: () => ({ ...legacyLog, id, failure, warnings: [warning] }) },
+      { id: "legacy-run", data: () => legacyLog },
+    ];
+    const db = {
+      collection: () => ({
+        orderBy: () => ({ limit: () => ({ get: async () => ({ docs }) }) }),
+      }),
+    } as unknown as Firestore;
+
+    const [current, legacy] = await new FirestoreResetRepository(db).listSyncLogs();
+
+    expect(current).toMatchObject({ id, errorStage: "x_fetch", failure, warnings: [warning] });
+    expect(legacy).toMatchObject({ id: "legacy-run", errorStage: "x_fetch", errorMessage: legacyLog.errorMessage });
+    expect(legacy.failure).toBeUndefined();
   });
 });

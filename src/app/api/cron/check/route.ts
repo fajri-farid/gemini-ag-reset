@@ -5,15 +5,26 @@ import { revalidatePublicTrackerStatus } from "@/lib/server/public-data";
 import { drainPushJobsSafely } from "@/lib/server/push-outbox";
 import { isWebPushConfigured } from "@/lib/server/push-service";
 import { pruneRateLimitBuckets } from "@/lib/server/rate-limit";
+import {
+  createSyncIssue,
+  createSyncRunId,
+  syncRequestFailure,
+} from "@/lib/server/sync-diagnostics";
 import { runSync } from "@/lib/server/sync-service";
 
 export async function POST(request: Request) {
+  const context = { runId: createSyncRunId(), trigger: "cron" } as const;
   const auth = verifyCronRequest(request);
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    const code = auth.status === 503 ? "missing_config" : "unauthorized";
+    const issue = createSyncIssue("authorize_cron", code, { message: auth.error });
+    return NextResponse.json(syncRequestFailure(context, issue, auth.status), { status: auth.status });
   }
   if (!isFirebaseAdminConfigured()) {
-    return NextResponse.json({ error: "Firebase Admin is not configured." }, { status: 503 });
+    const issue = createSyncIssue("configure_firestore", "missing_config", {
+      message: "Firebase Admin is not configured.",
+    });
+    return NextResponse.json(syncRequestFailure(context, issue, 503), { status: 503 });
   }
 
   after(async () => {
@@ -26,19 +37,22 @@ export async function POST(request: Request) {
 
   after(drainPushJobsSafely);
   const result = await runSync({
-    trigger: "cron",
+    ...context,
     dryRun: false,
     notifyNewResets: isWebPushConfigured(),
     onRevalidate: revalidatePublicTrackerStatus,
   });
 
   const ok = result.log.status === "ok";
+  const httpStatus = ok ? 200 : 502;
   return NextResponse.json(
     {
       ok,
+      runId: result.log.id,
+      httpStatus,
       savedCount: result.savedResets.length,
       log: result.log,
     },
-    { status: ok ? 200 : 502 },
+    { status: httpStatus },
   );
 }

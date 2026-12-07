@@ -1,5 +1,6 @@
 import "server-only";
 import { buildCanonicalTweetUrl } from "@/lib/tweet-url";
+import { SyncProviderError, upstreamHttpError } from "./sync-diagnostics";
 
 export interface FetchedTweet {
   tweetId: string;
@@ -30,6 +31,7 @@ interface SocialDataSearchResponse {
 }
 
 const NUMERIC_ID_REGEX = /^\d+$/;
+const SOCIALDATA_TIMEOUT_MS = 15_000;
 
 export class SocialDataXProvider implements XDataProvider {
   private readonly apiKey: string;
@@ -49,12 +51,12 @@ export class SocialDataXProvider implements XDataProvider {
     sinceId?: string | null,
   ): Promise<FetchedTweet[]> {
     if (!this.apiKey) {
-      throw new Error("SOCIALDATA_API_KEY is not configured.");
+      throw new SyncProviderError("missing_config", "SOCIALDATA_API_KEY is not configured.");
     }
 
     const cleanUsername = username.replace(/^@/, "").trim();
     if (!cleanUsername) {
-      throw new Error("Target X username is empty.");
+      throw new SyncProviderError("missing_config", "Target X username is empty.");
     }
 
     const cleanSinceId = sinceId?.trim() ?? "";
@@ -69,26 +71,53 @@ export class SocialDataXProvider implements XDataProvider {
       type: "Latest",
     });
 
-    const response = await this.fetchImpl(
-      `https://api.socialdata.tools/twitter/search?${searchParams.toString()}`,
-      {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          Accept: "application/json",
+    const signal = AbortSignal.timeout(SOCIALDATA_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await this.fetchImpl(
+        `https://api.socialdata.tools/twitter/search?${searchParams.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${this.apiKey}`,
+            Accept: "application/json",
+          },
+          cache: "no-store",
+          signal,
         },
-        cache: "no-store",
-      },
-    );
-
-    if (!response.ok) {
-      throw new Error(`SocialData API responded with HTTP ${response.status}`);
+      );
+    } catch {
+      if (signal.aborted) {
+        throw new SyncProviderError("timeout", "SocialData request timed out.");
+      }
+      throw new SyncProviderError("network_error", "Could not connect to SocialData.");
     }
 
-    const payload = (await response.json()) as SocialDataSearchResponse;
-    const rawTweets = Array.isArray(payload?.tweets)
-      ? (payload.tweets as SocialDataRawTweet[])
-      : [];
+    if (!response.ok) {
+      throw upstreamHttpError("SocialData", response.status);
+    }
+
+    let payload: SocialDataSearchResponse | null;
+    try {
+      payload = (await response.json()) as SocialDataSearchResponse | null;
+    } catch (error) {
+      if (signal.aborted) {
+        throw new SyncProviderError("timeout", "SocialData response timed out.", response.status);
+      }
+      if (error instanceof SyntaxError) {
+        throw new SyncProviderError("invalid_response", "SocialData returned invalid JSON.", response.status);
+      }
+      throw new SyncProviderError("network_error", "Could not read the SocialData response.", response.status);
+    }
+
+    if (!Array.isArray(payload?.tweets)) {
+      throw new SyncProviderError(
+        "invalid_response",
+        "SocialData response is missing a tweets array.",
+        response.status,
+      );
+    }
+    const rawTweets = payload.tweets as SocialDataRawTweet[];
 
     const sinceIdBigInt = hasValidSinceId ? BigInt(cleanSinceId) : null;
     const parsed: FetchedTweet[] = [];

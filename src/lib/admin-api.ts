@@ -25,6 +25,7 @@ export interface AdminLogsResponse {
 
 export interface AdminSyncResponse {
   ok: boolean;
+  runId: string;
   dryRun: boolean;
   log: SyncLog;
   savedResets: ResetRecord[];
@@ -149,13 +150,14 @@ async function requestAdminJson<T>(
   });
 
   const data = (await response.json().catch(() => null)) as
-    | { error?: string; issues?: string[] }
+    | { error?: string; issues?: string[]; runId?: string }
     | null;
 
   if (!response.ok) {
     const message =
       data?.error || `Request failed with status ${response.status}.`;
-    throw new AdminApiError(message, response.status, data?.issues);
+    const messageWithRunId = data?.runId ? `${message} Run ID ${data.runId}` : message;
+    throw new AdminApiError(messageWithRunId, response.status, data?.issues);
   }
 
   return data as T;

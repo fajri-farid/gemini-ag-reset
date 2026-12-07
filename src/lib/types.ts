@@ -1,4 +1,5 @@
 import type { PublicNotesPage } from "./sticky-notes";
+import type { SyncIssue } from "./sync-diagnostics";
 
 export type Locale = "en" | "id";
 
@@ -14,7 +15,7 @@ export type SyncStatusState = "ok" | "error";
 
 export type SyncTrigger = "cron" | "admin_live" | "admin_dry_run";
 
-export type SyncErrorStage = "none" | "x_fetch" | "gemini" | "db";
+export type SyncErrorStage = "none" | SyncIssue["stage"];
 
 export type HeroState = "reset_recently" | "waiting" | "empty";
 
@@ -77,6 +78,8 @@ export interface SyncLog {
   errorStage: SyncErrorStage;
   errorMessage: string | null;
   evaluatedTweets: EvaluatedTweetLog[];
+  failure?: SyncIssue;
+  warnings?: SyncIssue[];
 }
 
 export interface ResetKindBreakdown {

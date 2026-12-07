@@ -16,6 +16,7 @@ import {
 } from "@/lib/admin-api";
 import { formatDurationMs, formatTimestamp } from "@/lib/datetime";
 import { formatResetPlanBadge } from "@/lib/reset-meta";
+import { formatSyncIssue, formatSyncLogFailure } from "@/lib/sync-diagnostics";
 import { buildCanonicalTweetUrl } from "@/lib/tweet-url";
 import type { SyncStatus } from "@/lib/types";
 
@@ -281,11 +282,6 @@ export function AdminSyncPanel({
               >
                 {lastSyncResult.log.status}
               </span>
-              {lastSyncResult.log.errorStage !== "none" && (
-                <span className="rounded-md border-[1.5px] border-ink bg-surface px-2 py-0.5 font-mono text-[11px] font-bold text-danger">
-                  stage: {lastSyncResult.log.errorStage}
-                </span>
-              )}
             </div>
 
             <p className="font-mono text-xs text-ink-muted">
@@ -296,17 +292,29 @@ export function AdminSyncPanel({
             </p>
           </div>
 
-          {lastSyncResult.log.errorMessage && (
+          {lastSyncResult.log.status === "error" && (
             <p className="mt-2 rounded-lg border border-danger/40 bg-surface px-3 py-2 font-mono text-xs text-danger">
-              {lastSyncResult.log.errorMessage}
+              {formatSyncLogFailure(lastSyncResult.log)}
             </p>
           )}
 
-          {lastSyncResult.log.evaluatedTweets.length === 0 ? (
+          {lastSyncResult.log.warnings?.map((warning) => (
+            <p key={`${warning.operation}-${warning.code}`} className="mt-2 text-xs text-ink-muted">
+              Warning · {formatSyncIssue(warning)}
+            </p>
+          ))}
+
+          <p className="mt-2 text-xs text-ink-muted">
+            Run ID <code className="select-all break-all text-ink">{lastSyncResult.runId}</code>
+          </p>
+
+          {lastSyncResult.log.evaluatedTweets.length === 0 && lastSyncResult.ok && (
             <p className="mt-3 text-xs text-ink-muted">
               No new tweets evaluated in this run.
             </p>
-          ) : (
+          )}
+
+          {lastSyncResult.log.evaluatedTweets.length > 0 && (
             <ul className="mt-3 flex flex-col gap-2">
               {lastSyncResult.log.evaluatedTweets.map((tweet) => (
                 <li

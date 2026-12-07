@@ -1,5 +1,6 @@
 import "server-only";
 import { siteConfig } from "@/config/site";
+import type { SyncIssue, SyncOperation } from "@/lib/sync-diagnostics";
 import {
   normalizeClassifierResetKind,
   normalizeResetKind,
@@ -8,11 +9,15 @@ import {
 import type {
   EvaluatedTweetLog,
   ResetRecord,
-  SyncErrorStage,
   SyncLog,
   SyncTrigger,
 } from "@/lib/types";
-import { sanitizeErrorMessage } from "./error-sanitizer";
+import {
+  createSyncRunId,
+  describeSyncError,
+  logSyncStage,
+  reportSyncIssue,
+} from "./sync-diagnostics";
 import {
   RESET_CONFIDENCE_THRESHOLD,
   createDefaultResetClassifier,
@@ -27,6 +32,7 @@ import {
 
 export interface RunSyncOptions {
   trigger: SyncTrigger;
+  runId?: string;
   dryRun?: boolean;
   notifyNewResets?: boolean;
   repository?: ResetRepository;
@@ -72,96 +78,89 @@ function getHighestTweetId(
 
 export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
   const dryRun = Boolean(options.dryRun);
-  const nowFn = options.now ?? (() => new Date());
-  const startedAt = nowFn();
-  const repo = options.repository ?? getResetRepository();
-  const xProvider = options.xProvider ?? createDefaultXDataProvider();
-  const classifier = options.classifier ?? createDefaultResetClassifier();
-  const { onRevalidate } = options;
+  const now = options.now ?? (() => new Date());
+  const startedAt = now();
+  const ranAt = startedAt.toISOString();
+  const context = {
+    runId: options.runId ?? createSyncRunId(ranAt),
+    trigger: options.trigger,
+  };
+  const elapsed = (started: number) => Math.max(0, now().getTime() - started);
 
-  const status = await repo.getSyncStatus();
-  const ranAtIso = startedAt.toISOString();
+  let repo: ResetRepository | undefined;
+  let statusLoaded = false;
+  let statusUpdated = false;
+  let fetchedCount = 0;
+  let skippedCount = 0;
+  const evaluatedTweets: EvaluatedTweetLog[] = [];
+  const savedResets: ResetRecord[] = [];
+  const warnings: SyncIssue[] = [];
+  let failure: SyncIssue | undefined;
+  let operation: SyncOperation = "configure_firestore";
+  let operationStartedAt = startedAt.getTime();
 
-  let fetchedTweets: FetchedTweet[] = [];
+  function beginOperation(next: SyncOperation) {
+    operation = next;
+    operationStartedAt = now().getTime();
+    logSyncStage(context, next);
+  }
+
+  function reportWarning(at: SyncOperation, error: unknown) {
+    const warning = describeSyncError(at, error);
+    warnings.push(warning);
+    reportSyncIssue(context, warning, { warning: true });
+  }
+
+  function buildLog(): SyncLog {
+    return {
+      id: context.runId,
+      ranAt,
+      trigger: context.trigger,
+      status: failure ? "error" : "ok",
+      fetchedCount,
+      savedCount: savedResets.length,
+      skippedCount,
+      durationMs: elapsed(startedAt.getTime()),
+      errorStage: failure?.stage ?? "none",
+      errorMessage: failure?.message ?? null,
+      evaluatedTweets,
+      ...(failure && { failure }),
+      ...(warnings.length > 0 && { warnings: [...warnings] }),
+    };
+  }
+
   try {
-    fetchedTweets = await xProvider.fetchNewTweets(
+    repo = options.repository ?? getResetRepository();
+    beginOperation("read_sync_status");
+    const status = await repo.getSyncStatus();
+    statusLoaded = true;
+
+    beginOperation("search_tweets");
+    const xProvider = options.xProvider ?? createDefaultXDataProvider();
+    const fetchedTweets = await xProvider.fetchNewTweets(
       siteConfig.targetAccount.username,
       status.lastSeenTweetId,
     );
-  } catch (error) {
-    const errorMessage = sanitizeErrorMessage(error);
-    if (!dryRun) {
-      await repo.updateSyncStatus({
-        lastCheckedAt: nowFn().toISOString(),
-        lastStatus: "error",
-        lastErrorMessage: errorMessage,
-      });
-      onRevalidate?.(false);
-    }
-    const log = await repo.appendSyncLog({
-      ranAt: ranAtIso,
-      trigger: options.trigger,
-      status: "error",
-      fetchedCount: 0,
-      savedCount: 0,
-      skippedCount: 0,
-      durationMs: Math.max(0, nowFn().getTime() - startedAt.getTime()),
-      errorStage: "x_fetch",
-      errorMessage,
-      evaluatedTweets: [],
-    });
-    return { log, savedResets: [], dryRun };
-  }
+    fetchedCount = fetchedTweets.length;
 
-  const evaluatedTweets: EvaluatedTweetLog[] = [];
-  const savedResets: ResetRecord[] = [];
-  let skippedCount = 0;
+    let classifier = options.classifier;
+    for (const tweet of fetchedTweets) {
+      beginOperation("classify_tweet");
+      classifier ??= createDefaultResetClassifier();
+      const classification = await classifier.classify(tweet.tweetText);
+      const classifiedKind = normalizeClassifierResetKind(
+        classification.kind,
+        classification.isReset,
+      );
+      const classifiedIsReset = classification.isReset && classifiedKind !== "none";
+      const classifiedPlans = classifiedIsReset
+        ? normalizeResetPlans(classification.plans)
+        : [];
+      const qualifies = classifiedIsReset &&
+        classification.confidence >= RESET_CONFIDENCE_THRESHOLD;
 
-  for (const tweet of fetchedTweets) {
-    let classification;
-    try {
-      classification = await classifier.classify(tweet.tweetText);
-    } catch (error) {
-      const errorMessage = sanitizeErrorMessage(error);
-      if (!dryRun) {
-        await repo.updateSyncStatus({
-          lastCheckedAt: nowFn().toISOString(),
-          lastStatus: "error",
-          lastErrorMessage: errorMessage,
-        });
-        onRevalidate?.(savedResets.length > 0);
-      }
-      const log = await repo.appendSyncLog({
-        ranAt: ranAtIso,
-        trigger: options.trigger,
-        status: "error",
-        fetchedCount: fetchedTweets.length,
-        savedCount: savedResets.length,
-        skippedCount,
-        durationMs: Math.max(0, nowFn().getTime() - startedAt.getTime()),
-        errorStage: "gemini",
-        errorMessage,
-        evaluatedTweets,
-      });
-      return { log, savedResets, dryRun };
-    }
-
-    const classifiedKind = normalizeClassifierResetKind(
-      classification.kind,
-      classification.isReset,
-    );
-    const classifiedIsReset =
-      classification.isReset && classifiedKind !== "none";
-    const classifiedPlans = classifiedIsReset
-      ? normalizeResetPlans(classification.plans)
-      : [];
-
-    const qualifies =
-      classifiedIsReset &&
-      classification.confidence >= RESET_CONFIDENCE_THRESHOLD;
-
-    if (qualifies && !dryRun) {
-      try {
+      if (qualifies && !dryRun) {
+        beginOperation("save_reset");
         const saved = await repo.upsertReset({
           ...(options.notifyNewResets ? { notify: "new" as const } : {}),
           tweetId: tweet.tweetId,
@@ -175,92 +174,74 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
           plans: classifiedPlans,
         });
         savedResets.push(saved);
-      } catch (error) {
-        const errorMessage = sanitizeErrorMessage(error);
-        await repo.updateSyncStatus({
-          lastCheckedAt: nowFn().toISOString(),
-          lastStatus: "error",
-          lastErrorMessage: errorMessage,
-        });
-        onRevalidate?.(savedResets.length > 0);
-        const log = await repo.appendSyncLog({
-          ranAt: ranAtIso,
-          trigger: options.trigger,
-          status: "error",
-          fetchedCount: fetchedTweets.length,
-          savedCount: savedResets.length,
-          skippedCount,
-          durationMs: Math.max(0, nowFn().getTime() - startedAt.getTime()),
-          errorStage: "db",
-          errorMessage,
-          evaluatedTweets,
-        });
-        return { log, savedResets, dryRun };
+      } else if (!qualifies) {
+        skippedCount += 1;
       }
-    } else if (!qualifies) {
-      skippedCount += 1;
+
+      evaluatedTweets.push({
+        tweetId: tweet.tweetId,
+        textPreview: toTextPreview(tweet.tweetText),
+        isReset: classifiedIsReset,
+        kind: classifiedKind,
+        plans: classifiedPlans,
+        confidence: classification.confidence,
+        summary: classification.summary,
+        saved: qualifies && !dryRun,
+      });
     }
 
-    evaluatedTweets.push({
-      tweetId: tweet.tweetId,
-      textPreview: toTextPreview(tweet.tweetText),
-      isReset: classifiedIsReset,
-      kind: classifiedKind,
-      plans: classifiedPlans,
-      confidence: classification.confidence,
-      summary: classification.summary,
-      saved: qualifies && !dryRun,
-    });
-  }
-
-  const nextLastSeenTweetId = getHighestTweetId(
-    fetchedTweets,
-    status.lastSeenTweetId,
-  );
-
-  if (!dryRun) {
-    try {
+    if (!dryRun) {
+      beginOperation("update_sync_status");
       await repo.updateSyncStatus({
-        lastCheckedAt: nowFn().toISOString(),
-        lastSeenTweetId: nextLastSeenTweetId,
+        lastCheckedAt: now().toISOString(),
+        lastSeenTweetId: getHighestTweetId(fetchedTweets, status.lastSeenTweetId),
         lastStatus: "ok",
         lastErrorMessage: null,
       });
-    } catch (error) {
-      const errorMessage = sanitizeErrorMessage(error);
-      if (savedResets.length > 0) {
-        onRevalidate?.(true);
-      }
-      const log = await repo.appendSyncLog({
-        ranAt: ranAtIso,
-        trigger: options.trigger,
-        status: "error",
-        fetchedCount: fetchedTweets.length,
-        savedCount: savedResets.length,
-        skippedCount,
-        durationMs: Math.max(0, nowFn().getTime() - startedAt.getTime()),
-        errorStage: "db" satisfies SyncErrorStage,
-        errorMessage,
-        evaluatedTweets,
-      });
-      return { log, savedResets, dryRun };
+      statusUpdated = true;
     }
-
-    onRevalidate?.(savedResets.length > 0);
+  } catch (error) {
+    failure = describeSyncError(operation, error, elapsed(operationStartedAt));
+    reportSyncIssue(context, failure);
   }
 
-  const log = await repo.appendSyncLog({
-    ranAt: ranAtIso,
-    trigger: options.trigger,
-    status: "ok",
-    fetchedCount: fetchedTweets.length,
-    savedCount: savedResets.length,
-    skippedCount,
-    durationMs: Math.max(0, nowFn().getTime() - startedAt.getTime()),
-    errorStage: "none",
-    errorMessage: null,
-    evaluatedTweets,
-  });
+  if (repo && statusLoaded && !dryRun && failure && failure.operation !== "update_sync_status") {
+    try {
+      beginOperation("update_sync_status");
+      await repo.updateSyncStatus({
+        lastCheckedAt: now().toISOString(),
+        lastStatus: "error",
+        lastErrorMessage: failure.message,
+      });
+      statusUpdated = true;
+    } catch (error) {
+      reportWarning("update_sync_status", error);
+    }
+  }
+
+  if (!dryRun && (statusUpdated || savedResets.length > 0)) {
+    try {
+      options.onRevalidate?.(savedResets.length > 0);
+    } catch (error) {
+      reportWarning("revalidate_cache", error);
+    }
+  }
+
+  let log = buildLog();
+  if (repo) {
+    beginOperation("write_sync_log");
+    try {
+      log = await repo.appendSyncLog(log);
+    } catch (error) {
+      if (failure) {
+        reportWarning("write_sync_log", error);
+      } else {
+        failure = describeSyncError("write_sync_log", error, elapsed(operationStartedAt));
+        reportSyncIssue(context, failure);
+      }
+      log = buildLog();
+    }
+  }
 
   return { log, savedResets, dryRun };
 }

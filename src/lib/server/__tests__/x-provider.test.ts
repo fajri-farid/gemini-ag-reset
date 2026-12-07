@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SocialDataXProvider } from "../x-provider";
 
 describe("SocialDataXProvider", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it("builds search query with since_id, filters retweets/replies, and sorts ascending", async () => {
     let capturedUrl = "";
     let capturedAuth = "";
@@ -72,17 +74,77 @@ describe("SocialDataXProvider", () => {
     );
   });
 
-  it("throws sanitized HTTP error without exposing API key", async () => {
+  it.each([
+    [401, "unauthorized"],
+    [402, "insufficient_credits"],
+    [422, "invalid_request"],
+    [429, "rate_limited"],
+    [500, "upstream_error"],
+  ])("reports upstream HTTP %i with its cause code", async (status, code) => {
     const mockFetch: typeof fetch = async () =>
-      new Response("Service Unavailable", { status: 503 });
+      new Response("untrusted-error-body", { status });
 
     const provider = new SocialDataXProvider({
       apiKey: "secret-socialdata-key",
       fetchImpl: mockFetch,
     });
 
-    await expect(provider.fetchNewTweets("_mohansolo")).rejects.toThrow(
-      "SocialData API responded with HTTP 503",
-    );
+    await expect(provider.fetchNewTweets("_mohansolo")).rejects.toMatchObject({
+      code,
+      upstreamHttpStatus: status,
+      message: `SocialData API responded with HTTP ${status}`,
+    });
+  });
+
+  it.each(["not JSON", "{}", '{"tweets":null}'])(
+    "reports a malformed response (%s)",
+    async (body) => {
+      const provider = new SocialDataXProvider({
+        apiKey: "socialdata-test-key",
+        fetchImpl: async () => new Response(body),
+      });
+
+      await expect(provider.fetchNewTweets("_mohansolo")).rejects.toMatchObject({
+        code: "invalid_response",
+        upstreamHttpStatus: 200,
+      });
+    },
+  );
+
+  it("accepts an empty tweets array", async () => {
+    const provider = new SocialDataXProvider({
+      apiKey: "socialdata-test-key",
+      fetchImpl: async () => Response.json({ tweets: [] }),
+    });
+
+    await expect(provider.fetchNewTweets("_mohansolo")).resolves.toEqual([]);
+  });
+
+  it("applies a deadline and reports a timeout", async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    const provider = new SocialDataXProvider({
+      apiKey: "socialdata-test-key",
+      fetchImpl: async (_url, options) => {
+        expect(options?.signal).toBe(controller.signal);
+        controller.abort(new DOMException("Timed out", "TimeoutError"));
+        throw controller.signal.reason;
+      },
+    });
+
+    await expect(provider.fetchNewTweets("_mohansolo")).rejects.toMatchObject({ code: "timeout" });
+    expect(timeout).toHaveBeenCalledWith(15_000);
+  });
+
+  it("reports a network failure without forwarding its raw message", async () => {
+    const provider = new SocialDataXProvider({
+      apiKey: "socialdata-test-key",
+      fetchImpl: async () => { throw new Error("untrusted-network-detail"); },
+    });
+
+    await expect(provider.fetchNewTweets("_mohansolo")).rejects.toMatchObject({
+      code: "network_error",
+      message: "Could not connect to SocialData.",
+    });
   });
 });
