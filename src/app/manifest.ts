@@ -24,5 +24,20 @@ export default function manifest(): MetadataRoute.Manifest {
         type: "image/png",
       },
     ],
+    shortcuts: [
+      {
+        name: "Pocket Mode",
+        short_name: "Pocket",
+        description: "Single-screen mobile reset status view",
+        url: "/pocket",
+        icons: [
+          {
+            src: "/pwa/icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+          },
+        ],
+      },
+    ],
   };
 }

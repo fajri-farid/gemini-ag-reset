@@ -17,6 +17,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
+      url: `${origin}/pocket`,
+      ...(LATEST_RELEASE_DATE ? { lastModified: LATEST_RELEASE_DATE } : {}),
+      changeFrequency: "hourly",
+      priority: 0.9,
+    },
+    {
       url: `${origin}/notes`,
       ...(LATEST_RELEASE_DATE ? { lastModified: LATEST_RELEASE_DATE } : {}),
       changeFrequency: "daily",

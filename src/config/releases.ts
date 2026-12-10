@@ -1,6 +1,6 @@
 import { siteConfig } from "@/config/site";
 
-export const CURRENT_VERSION = "0.5.2";
+export const CURRENT_VERSION = "0.6.0";
 export const CURRENT_TAG = `v${CURRENT_VERSION}`;
 
 export type ReleaseChangeCategory = "added" | "improved" | "fixed";
@@ -32,10 +32,43 @@ export function getGitHubReleaseUrl(tag: string): string {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: "0.6.0",
+    tag: "v0.6.0",
+    publishedOn: "2026-12-11",
+    isLatest: true,
+    content: {
+      en: {
+        title: "Pocket Mode for Mobile",
+        summary:
+          "Check the latest Gemini quota reset status on your phone in one single screen without scrolling.",
+        sections: {
+          added: [
+            "Open Pocket Mode (/pocket) from the Pocket button in the header or directly from the Home Screen app shortcut.",
+            "See the latest reset status, a Wait vs avg progress bar, and @_mohansolo's announcement preview card that adapts to your screen height.",
+            "Check Resets, Avg gap, and Max wait alongside an interactive 14-day mini grid—tap any day to see its status and open the original post on X.",
+            "Use the thumb-friendly bottom dock to toggle Notify me, Share, or jump back to Full view anytime.",
+          ],
+        },
+      },
+      id: {
+        title: "Mode Saku (/pocket) Khusus HP",
+        summary:
+          "Cek status reset kuota Gemini terbaru di HP dalam satu layar penuh tanpa perlu scroll.",
+        sections: {
+          added: [
+            "Buka Mode Saku (/pocket) lewat tombol Saku di header beranda atau langsung dari pintasan aplikasi di Layar Utama.",
+            "Lihat status reset terbaru, bar perbandingan jeda terhadap rata-rata, serta kartu pratinjau pengumuman @_mohansolo yang otomatis menyesuaikan tinggi layar.",
+            "Pantau Total reset, Rata-rata, dan Terlama bersama grid mini 14 hari—ketuk tanggal mana saja untuk melihat statusnya dan membuka tweet asli di X.",
+            "Gunakan dock bawah yang nyaman dijangkau jempol untuk mengatur Ingatkan saya, Bagikan, atau kembali ke tampilan Penuh kapan saja.",
+          ],
+        },
+      },
+    },
+  },
+  {
     version: "0.5.2",
     tag: "v0.5.2",
     publishedOn: "2026-12-11",
-    isLatest: true,
     content: {
       en: {
         title: "More Reliable Reset Notifications",

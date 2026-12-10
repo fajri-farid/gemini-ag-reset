@@ -35,6 +35,7 @@ const PUBLIC_CACHE_LIFE = { revalidate: 300, stale: 60, expire: 3600 };
 export function revalidatePublicResets(): void {
   revalidateTag(RESETS_CACHE_TAG, { expire: 0 });
   revalidatePath("/");
+  revalidatePath("/pocket");
   revalidatePath("/api/resets");
   revalidatePath("/opengraph-image");
   revalidatePath("/twitter-image");

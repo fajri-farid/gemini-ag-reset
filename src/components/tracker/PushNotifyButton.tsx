@@ -18,9 +18,16 @@ import type { Locale } from "@/lib/types";
 interface PushNotifyButtonProps {
   dict: Dictionary;
   locale: Locale;
+  compact?: boolean;
+  onFeedback?: (message: string | null) => void;
 }
 
-export function PushNotifyButton({ dict, locale }: PushNotifyButtonProps) {
+export function PushNotifyButton({
+  dict,
+  locale,
+  compact = false,
+  onFeedback,
+}: PushNotifyButtonProps) {
   const vapidPublicKey = getVapidPublicKey();
   const confirmTitleId = useId();
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
@@ -70,6 +77,10 @@ export function PushNotifyButton({ dict, locale }: PushNotifyButtonProps) {
       cancelButtonRef.current?.focus();
     }
   }, [isConfirmOpen]);
+
+  useEffect(() => {
+    onFeedback?.(feedback);
+  }, [feedback, onFeedback]);
 
   if (!vapidPublicKey) {
     return null;
@@ -160,7 +171,11 @@ export function PushNotifyButton({ dict, locale }: PushNotifyButtonProps) {
         onClick={() => void handleToggle()}
         disabled={!isReady || isWorking}
         aria-haspopup={isSubscribed && !isDisabling ? "dialog" : undefined}
-        className={`neo-interactive inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold disabled:opacity-60 ${
+        className={`neo-interactive inline-flex items-center justify-center gap-2 font-bold disabled:opacity-60 ${
+          compact
+            ? "min-h-11 flex-1 px-3 py-2 text-xs"
+            : "px-4 py-2.5 text-sm"
+        } ${
           isSubscribed
             ? "bg-reset-live-bg text-ink hover:bg-surface"
             : "bg-surface text-ink hover:bg-gemini-tint"
@@ -187,9 +202,11 @@ export function PushNotifyButton({ dict, locale }: PushNotifyButtonProps) {
         </span>
       </button>
 
-      <p role="status" className={feedback ? "basis-full text-xs font-medium text-ink-muted" : "sr-only"}>
-        {feedback}
-      </p>
+      {!compact && (
+        <p role="status" className={feedback ? "basis-full text-xs font-medium text-ink-muted" : "sr-only"}>
+          {feedback}
+        </p>
+      )}
 
       <dialog
         ref={confirmDialogRef}

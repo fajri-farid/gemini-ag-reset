@@ -9,7 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { ArrowUpRight, Heart, Sparkles, Tag } from "lucide-react";
+import { ArrowUpRight, Heart, Smartphone, Sparkles, Tag } from "lucide-react";
 import { CURRENT_TAG } from "@/config/releases";
 import { siteConfig } from "@/config/site";
 import { ensureCommunitySession, postCommunityMutation } from "@/lib/community-client";
@@ -328,6 +328,14 @@ export function TrackerHeader({
           <span>{dict.header.viewProfile}</span>
           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
+
+        <Link
+          href="/pocket"
+          className="neo-interactive inline-flex items-center gap-1.5 bg-surface px-3.5 py-1.5 font-mono text-xs font-semibold text-ink hover:bg-gemini-tint"
+        >
+          <Smartphone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{dict.header.pocketLink}</span>
+        </Link>
 
         <div className="relative inline-flex">
           <div

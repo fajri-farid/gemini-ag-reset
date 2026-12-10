@@ -45,7 +45,7 @@ describe("robots.ts", () => {
 });
 
 describe("sitemap.ts", () => {
-  it("lists /, /notes, and /changelog with canonical origin and excludes /admin", () => {
+  it("lists /, /pocket, /notes, and /changelog with canonical origin and excludes /admin", () => {
     delete process.env.NEXT_PUBLIC_SITE_URL;
 
     const entries = sitemap();
@@ -53,6 +53,7 @@ describe("sitemap.ts", () => {
 
     expect(urls).toEqual([
       `${DEFAULT_SITE_URL}/`,
+      `${DEFAULT_SITE_URL}/pocket`,
       `${DEFAULT_SITE_URL}/notes`,
       `${DEFAULT_SITE_URL}/changelog`,
     ]);

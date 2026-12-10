@@ -18,6 +18,7 @@ export interface Dictionary {
     loveButtonLabel: string;
     loveDailyLimitReached: string;
     loveSaveError: string;
+    pocketLink: string;
   };
   hero: {
     resetRecentlyBadge: string;
@@ -197,6 +198,21 @@ export interface Dictionary {
       fixed: string;
     };
   };
+  pocket: {
+    badge: string;
+    refreshLabel: string;
+    last14DaysLabel: string;
+    avgShortLabel: string;
+    longestShortLabel: string;
+    fullViewCta: string;
+    varunShort: string;
+    localShort: string;
+    selectedDayResetSingular: string;
+    selectedDayResetPlural: string;
+    selectedDayNoReset: string;
+    waitPaceLabel: string;
+    elapsedLabel: string;
+  };
 }
 
 const EN_DICTIONARY: Dictionary = {
@@ -213,6 +229,7 @@ const EN_DICTIONARY: Dictionary = {
     loveButtonLabel: "Send love",
     loveDailyLimitReached: "Daily love limit reached (50/day)",
     loveSaveError: "Could not save your likes. Try again shortly.",
+    pocketLink: "Pocket",
   },
   hero: {
     resetRecentlyBadge: "RESET RECENTLY",
@@ -416,6 +433,21 @@ const EN_DICTIONARY: Dictionary = {
       fixed: "Fixed",
     },
   },
+  pocket: {
+    badge: "POCKET",
+    refreshLabel: "Refresh status",
+    last14DaysLabel: "Last 14 days",
+    avgShortLabel: "Avg gap",
+    longestShortLabel: "Max wait",
+    fullViewCta: "Full view",
+    varunShort: "PT",
+    localShort: "Local",
+    selectedDayResetSingular: "1 reset",
+    selectedDayResetPlural: "resets",
+    selectedDayNoReset: "No reset",
+    waitPaceLabel: "Wait vs avg",
+    elapsedLabel: "elapsed",
+  },
 };
 
 const ID_DICTIONARY: Dictionary = {
@@ -432,6 +464,7 @@ const ID_DICTIONARY: Dictionary = {
     loveButtonLabel: "Kirim suka",
     loveDailyLimitReached: "Batas suka harian tercapai (50/hari)",
     loveSaveError: "Suka belum tersimpan. Coba lagi sebentar.",
+    pocketLink: "Saku",
   },
   hero: {
     resetRecentlyBadge: "BARU DI-RESET",
@@ -634,6 +667,21 @@ const ID_DICTIONARY: Dictionary = {
       improved: "Peningkatan",
       fixed: "Perbaikan",
     },
+  },
+  pocket: {
+    badge: "SAKU",
+    refreshLabel: "Segarkan status",
+    last14DaysLabel: "14 hari terakhir",
+    avgShortLabel: "Rata-rata",
+    longestShortLabel: "Terlama",
+    fullViewCta: "Penuh",
+    varunShort: "PT",
+    localShort: "Lokal",
+    selectedDayResetSingular: "1 reset",
+    selectedDayResetPlural: "reset",
+    selectedDayNoReset: "Tidak ada reset",
+    waitPaceLabel: "Jeda vs rata-rata",
+    elapsedLabel: "berjalan",
   },
 };
 

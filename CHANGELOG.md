@@ -5,6 +5,17 @@ All notable changes to **Gemini Resets** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-11
+
+Check the latest Gemini quota reset status on your phone in one single screen without scrolling.
+
+### Added
+
+- **Pocket Mode (`/pocket`)**: Open a compact single-screen mobile view from the **Pocket** button in the header or directly via the Home Screen app shortcut.
+- **At-a-glance status & wait pace**: See the latest reset status, time elapsed compared against the average reset interval, and `@_mohansolo`'s announcement preview card that automatically adapts to your screen height.
+- **Compact metrics & 14-day mini grid**: View **Resets**, **Avg gap**, and **Max wait** alongside an interactive 14-day grid—tap any day to inspect its reset status and open the original post on X.
+- **Thumb-friendly bottom dock**: Toggle **Notify me**, open **Share**, switch between `PT` / `Local` time or `EN` / `ID`, refresh status, or jump back to **Full view** with one hand.
+
 ## [0.5.2] - 2026-12-11
 
 Make reset notifications arrive more reliably on iPhone Home Screen apps, Android, and desktop browsers.
@@ -87,6 +98,7 @@ First public release of **Gemini Resets** for tracking `@_mohansolo` Gemini quot
 - Automated hourly checks for new reset announcements with a live "Last checked" status indicator.
 - Version badge and dedicated `/changelog` page to follow future product updates.
 
+[0.6.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.4.0...v0.5.0
