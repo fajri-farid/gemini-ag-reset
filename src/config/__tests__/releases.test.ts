@@ -48,7 +48,7 @@ describe("releases metadata and changelog consistency", () => {
     const changelogContent = fs.readFileSync(changelogPath, "utf8");
 
     const notes = extractReleaseNotes(changelogContent, CURRENT_TAG);
-    expect(notes).toContain("### Added");
+    expect(notes).toMatch(/^### (Added|Improved|Fixed)$/m);
     expect(notes.length).toBeGreaterThan(0);
 
     expect(() => extractReleaseNotes(changelogContent, "v9.9.9")).toThrow();

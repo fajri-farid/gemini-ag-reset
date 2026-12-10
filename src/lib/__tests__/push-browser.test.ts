@@ -112,9 +112,110 @@ it("opens the same-origin home from a push and uses neutral text if the payload 
   await callback.mock.calls[0][0];
   expect(focus).not.toHaveBeenCalled();
   expect(openWindow).toHaveBeenCalledWith(origin + "/");
-  handlers.get("push")?.({ waitUntil: vi.fn() });
+  const pushCallback = vi.fn();
+  handlers.get("push")?.({ waitUntil: pushCallback });
+  await pushCallback.mock.calls[0][0];
   expect(showNotification).toHaveBeenCalledWith(
     "Gemini Resets",
     expect.objectContaining({ body: "Open Gemini Resets to see the latest updates." }),
   );
+});
+
+it("notifies open same-origin home tabs on push and notificationclick", async () => {
+  const origin = "https://tracker.example";
+  const handlers = new Map<string, (event: unknown) => void>();
+  const homeFocus = vi.fn().mockResolvedValue(undefined);
+  const homePostMessage = vi.fn();
+  const adminPostMessage = vi.fn();
+  const openWindow = vi.fn();
+  const showNotification = vi.fn().mockResolvedValue(undefined);
+  const self = {
+    location: { origin },
+    clients: {
+      matchAll: async () => [
+        { url: origin + "/admin", focus: vi.fn(), postMessage: adminPostMessage },
+        { url: origin + "/", focus: homeFocus, postMessage: homePostMessage },
+      ],
+      openWindow,
+    },
+    registration: { showNotification },
+    addEventListener: (name: string, listener: (event: unknown) => void) => handlers.set(name, listener),
+  };
+  runInNewContext(readFileSync("public/sw.js", "utf8"), { self, URL });
+
+  const pushWait = vi.fn();
+  handlers.get("push")?.({
+    data: { json: () => ({ title: "Quota reset!", body: "Fresh quota is live.", tag: "reset-1" }) },
+    waitUntil: pushWait,
+  });
+  await pushWait.mock.calls[0][0];
+  expect(showNotification).toHaveBeenCalledWith(
+    "Quota reset!",
+    expect.objectContaining({ body: "Fresh quota is live.", tag: "reset-1" }),
+  );
+  expect(homePostMessage).toHaveBeenCalledWith({
+    type: "GEMINI_RESET_PUSH",
+    source: "push",
+  });
+  expect(adminPostMessage).not.toHaveBeenCalled();
+
+  const clickWait = vi.fn();
+  handlers.get("notificationclick")?.({
+    notification: { close: vi.fn() },
+    waitUntil: clickWait,
+  });
+  await clickWait.mock.calls[0][0];
+  expect(homeFocus).toHaveBeenCalledTimes(1);
+  expect(openWindow).not.toHaveBeenCalled();
+  expect(homePostMessage).toHaveBeenLastCalledWith({
+    type: "GEMINI_RESET_PUSH",
+    source: "click",
+  });
+});
+
+it("does not trigger home refresh for admin preview push or preview click", async () => {
+  const origin = "https://tracker.example";
+  const handlers = new Map<string, (event: unknown) => void>();
+  const homeFocus = vi.fn().mockResolvedValue(undefined);
+  const homePostMessage = vi.fn();
+  const showNotification = vi.fn().mockResolvedValue(undefined);
+  const self = {
+    location: { origin },
+    clients: {
+      matchAll: async () => [
+        { url: origin + "/", focus: homeFocus, postMessage: homePostMessage },
+      ],
+      openWindow: vi.fn(),
+    },
+    registration: { showNotification },
+    addEventListener: (name: string, listener: (event: unknown) => void) => handlers.set(name, listener),
+  };
+  runInNewContext(readFileSync("public/sw.js", "utf8"), { self, URL });
+
+  const pushWait = vi.fn();
+  handlers.get("push")?.({
+    data: {
+      json: () => ({
+        title: "Preview push",
+        body: "Admin test notification",
+        tag: "gemini-reset-preview",
+      }),
+    },
+    waitUntil: pushWait,
+  });
+  await pushWait.mock.calls[0][0];
+  expect(showNotification).toHaveBeenCalledWith(
+    "Preview push",
+    expect.objectContaining({ tag: "gemini-reset-preview" }),
+  );
+  expect(homePostMessage).not.toHaveBeenCalled();
+
+  const clickWait = vi.fn();
+  handlers.get("notificationclick")?.({
+    notification: { close: vi.fn(), tag: "gemini-reset-preview" },
+    waitUntil: clickWait,
+  });
+  await clickWait.mock.calls[0][0];
+  expect(homeFocus).toHaveBeenCalledTimes(1);
+  expect(homePostMessage).not.toHaveBeenCalled();
 });

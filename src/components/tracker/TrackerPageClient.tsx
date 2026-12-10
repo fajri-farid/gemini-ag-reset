@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import {
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   emptySubscribe,
   getClientBrowserZoneSnapshot,
@@ -17,6 +24,10 @@ import { MS_PER_MINUTE, resolveTimeZone } from "@/lib/datetime";
 import { buildDynamicHeatmap } from "@/lib/heatmap";
 import { getDictionary } from "@/lib/i18n";
 import { computeHeroState, includeCurrentWait } from "@/lib/metrics";
+import {
+  createPushRefreshController,
+  type PushRefreshController,
+} from "@/lib/push-refresh";
 import type {
   Locale,
   PublicTrackerHomeData,
@@ -38,6 +49,7 @@ interface TrackerPageClientProps {
 }
 
 export function TrackerPageClient({ initialData }: TrackerPageClientProps) {
+  const router = useRouter();
   const [currentTime, setCurrentTime] = useState<number | null>(null);
   const [isWriteNoteOpen, setIsWriteNoteOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
@@ -45,6 +57,9 @@ export function TrackerPageClient({ initialData }: TrackerPageClientProps) {
   const [notesTotalCount, setNotesTotalCount] = useState(
     initialData.notesPreview.totalCount,
   );
+  const pushRefreshControllerRef = useRef<PushRefreshController | null>(null);
+  const initialGeneratedAtRef = useRef(initialData.generatedAt);
+  const isDialogOpen = isWriteNoteOpen || shareTarget !== null;
 
   const locale = useSyncExternalStore(
     subscribePrefs,
@@ -82,6 +97,57 @@ export function TrackerPageClient({ initialData }: TrackerPageClientProps) {
       window.clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    const initialGeneratedAtMs = Date.parse(initialGeneratedAtRef.current);
+    const controller = createPushRefreshController({
+      initialHidden:
+        typeof document !== "undefined" && document.visibilityState === "hidden",
+      initialFreshAtMs: Number.isFinite(initialGeneratedAtMs)
+        ? initialGeneratedAtMs
+        : undefined,
+      onRefresh: () => {
+        startTransition(() => {
+          router.refresh();
+        });
+      },
+    });
+    pushRefreshControllerRef.current = controller;
+
+    const handleVisibilityChange = () => {
+      controller.setDocumentHidden(document.visibilityState === "hidden");
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    const hasServiceWorker =
+      typeof navigator !== "undefined" && "serviceWorker" in navigator;
+    const handleMessage = (event: MessageEvent) => {
+      controller.handleMessage(event.data);
+    };
+    if (hasServiceWorker) {
+      navigator.serviceWorker.addEventListener("message", handleMessage);
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (hasServiceWorker) {
+        navigator.serviceWorker.removeEventListener("message", handleMessage);
+      }
+      controller.dispose();
+      pushRefreshControllerRef.current = null;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    pushRefreshControllerRef.current?.setDialogOpen(isDialogOpen);
+  }, [isDialogOpen]);
+
+  useEffect(() => {
+    const generatedAtMs = Date.parse(initialData.generatedAt);
+    if (Number.isFinite(generatedAtMs)) {
+      pushRefreshControllerRef.current?.markFresh(generatedAtMs);
+    }
+  }, [initialData.generatedAt]);
 
   const handleLocaleChange = (nextLocale: Locale) => {
     setClientLocalePreference(nextLocale);
