@@ -119,7 +119,21 @@ export async function drainPushJobs() {
       });
       return true;
     });
-    if (saved && done) console.info("Web Push job finished.", { ...stats, timedOut });
+    if (saved && done) {
+      console.info("Web Push job finished.", {
+        ...stats,
+        statusCounts: result?.statusCounts ?? {},
+        timedOut,
+      });
+    } else if (saved && result && (result.retryIds.length > 0 || result.failed > 0)) {
+      console.warn("Web Push batch had delivery failures.", {
+        accepted: result.accepted,
+        failed: result.failed,
+        retryCount: result.retryIds.length,
+        expiredCount: result.expired.length,
+        statusCounts: result.statusCounts,
+      });
+    }
   }
 }
 

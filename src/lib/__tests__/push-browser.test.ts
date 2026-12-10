@@ -219,3 +219,92 @@ it("does not trigger home refresh for admin preview push or preview click", asyn
   expect(homeFocus).toHaveBeenCalledTimes(1);
   expect(homePostMessage).not.toHaveBeenCalled();
 });
+
+it("resyncs rotated push subscriptions on pushsubscriptionchange", async () => {
+  const origin = "https://tracker.example";
+  const handlers = new Map<string, (event: unknown) => void>();
+  const swFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ active: true }), { status: 200 }));
+  const resubscribe = vi.fn().mockResolvedValue({
+    toJSON: () => ({
+      endpoint: "https://web.push.apple.com/resubscribed-token",
+      keys: { p256dh: "resub-p256dh", auth: "resub-auth" },
+    }),
+  });
+  const self = {
+    location: { origin },
+    clients: { matchAll: async () => [], openWindow: vi.fn() },
+    registration: {
+      showNotification: vi.fn(),
+      pushManager: { subscribe: resubscribe },
+    },
+    addEventListener: (name: string, listener: (event: unknown) => void) => handlers.set(name, listener),
+  };
+  runInNewContext(readFileSync("public/sw.js", "utf8"), { self, URL, fetch: swFetch });
+
+  // Case 1: browser supplies both oldSubscription and newSubscription
+  const wait1 = vi.fn();
+  handlers.get("pushsubscriptionchange")?.({
+    oldSubscription: {
+      toJSON: () => ({
+        endpoint: "https://web.push.apple.com/old-token",
+        keys: { p256dh: "old-p256dh", auth: "old-auth" },
+      }),
+    },
+    newSubscription: {
+      toJSON: () => ({
+        endpoint: "https://web.push.apple.com/new-token",
+        keys: { p256dh: "new-p256dh", auth: "new-auth" },
+      }),
+    },
+    waitUntil: wait1,
+  });
+  await wait1.mock.calls[0][0];
+  expect(swFetch).toHaveBeenCalledWith(
+    origin + "/api/push/subscribe",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        endpoint: "https://web.push.apple.com/new-token",
+        keys: { p256dh: "new-p256dh", auth: "new-auth" },
+        previousSubscription: {
+          endpoint: "https://web.push.apple.com/old-token",
+          auth: "old-auth",
+        },
+      }),
+    }),
+  );
+
+  // Case 2: browser omits newSubscription, SW re-subscribes using old applicationServerKey
+  const wait2 = vi.fn();
+  const appServerKey = new Uint8Array([1, 2, 3]);
+  handlers.get("pushsubscriptionchange")?.({
+    oldSubscription: {
+      options: { applicationServerKey: appServerKey },
+      toJSON: () => ({
+        endpoint: "https://web.push.apple.com/expired-token",
+        keys: { p256dh: "exp-p256dh", auth: "exp-auth" },
+      }),
+    },
+    newSubscription: null,
+    waitUntil: wait2,
+  });
+  await wait2.mock.calls[0][0];
+  expect(resubscribe).toHaveBeenCalledWith({
+    userVisibleOnly: true,
+    applicationServerKey: appServerKey,
+  });
+  expect(swFetch).toHaveBeenLastCalledWith(
+    origin + "/api/push/subscribe",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        endpoint: "https://web.push.apple.com/resubscribed-token",
+        keys: { p256dh: "resub-p256dh", auth: "resub-auth" },
+        previousSubscription: {
+          endpoint: "https://web.push.apple.com/expired-token",
+          auth: "exp-auth",
+        },
+      }),
+    }),
+  );
+});

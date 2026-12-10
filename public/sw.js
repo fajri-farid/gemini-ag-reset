@@ -1,6 +1,24 @@
 const PUSH_REFRESH_MESSAGE_TYPE = "GEMINI_RESET_PUSH";
 const PREVIEW_NOTIFICATION_TAG = "gemini-reset-preview";
 
+function serializePushSubscription(subscription) {
+  if (!subscription || typeof subscription.toJSON !== "function") {
+    return null;
+  }
+  try {
+    const json = subscription.toJSON();
+    const endpoint = typeof json?.endpoint === "string" ? json.endpoint.trim() : "";
+    const p256dh = typeof json?.keys?.p256dh === "string" ? json.keys.p256dh.trim() : "";
+    const auth = typeof json?.keys?.auth === "string" ? json.keys.auth.trim() : "";
+    if (!endpoint || !p256dh || !auth) {
+      return null;
+    }
+    return { endpoint, keys: { p256dh, auth } };
+  } catch {
+    return null;
+  }
+}
+
 function isSameOriginHomeClient(client) {
   try {
     const home = new URL("/", self.location.origin);
@@ -89,5 +107,46 @@ self.addEventListener("notificationclick", (event) => {
         }
         return self.clients.openWindow(home.href);
       }),
+  );
+});
+
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        let nextSubscription = event.newSubscription ?? null;
+        const appServerKey = event.oldSubscription?.options?.applicationServerKey;
+        if (!nextSubscription && appServerKey && self.registration?.pushManager?.subscribe) {
+          nextSubscription = await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: appServerKey,
+          });
+        }
+
+        const serializedNew = serializePushSubscription(nextSubscription);
+        if (!serializedNew) {
+          return;
+        }
+
+        const serializedOld = serializePushSubscription(event.oldSubscription);
+        const payload = serializedOld
+          ? {
+              ...serializedNew,
+              previousSubscription: {
+                endpoint: serializedOld.endpoint,
+                auth: serializedOld.keys.auth,
+              },
+            }
+          : serializedNew;
+
+        await fetch(new URL("/api/push/subscribe", self.location.origin).href, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        // Ignore rotation sync errors; the client re-syncs when the app opens next.
+      }
+    })(),
   );
 });

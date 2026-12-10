@@ -5,6 +5,16 @@ All notable changes to **Gemini Resets** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-12-11
+
+Make reset notifications arrive more reliably on iPhone Home Screen apps, Android, and desktop browsers.
+
+### Fixed
+
+- **More reliable delivery on locked phones**: Reset alerts are now sent with high delivery priority so notifications can still wake and reach locked screens or devices in battery-saving mode.
+- **Keep alerts queued while offline**: If your device temporarily loses signal or stays offline during a reset, the notification waits up to 12 hours so you can receive it once reconnected.
+- **Automatic notification renewal**: If your browser or iPhone refreshes its notification token in the background, your alert subscription and language preference stay active without turning **Notify me** back on.
+
 ## [0.5.1] - 2026-11-29
 
 Keep open Gemini Resets tabs up to date automatically when a reset notification arrives or is opened.
@@ -77,6 +87,7 @@ First public release of **Gemini Resets** for tracking `@_mohansolo` Gemini quot
 - Automated hourly checks for new reset announcements with a live "Last checked" status indicator.
 - Version badge and dedicated `/changelog` page to follow future product updates.
 
+[0.5.2]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.3.0...v0.4.0

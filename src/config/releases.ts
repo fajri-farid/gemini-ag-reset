@@ -1,6 +1,6 @@
 import { siteConfig } from "@/config/site";
 
-export const CURRENT_VERSION = "0.5.1";
+export const CURRENT_VERSION = "0.5.2";
 export const CURRENT_TAG = `v${CURRENT_VERSION}`;
 
 export type ReleaseChangeCategory = "added" | "improved" | "fixed";
@@ -32,10 +32,41 @@ export function getGitHubReleaseUrl(tag: string): string {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: "0.5.2",
+    tag: "v0.5.2",
+    publishedOn: "2026-12-11",
+    isLatest: true,
+    content: {
+      en: {
+        title: "More Reliable Reset Notifications",
+        summary:
+          "Make reset notifications arrive more reliably on iPhone Home Screen apps, Android, and desktop browsers.",
+        sections: {
+          fixed: [
+            "Reset alerts are now sent with high delivery priority so notifications can still wake and reach locked screens or devices in battery-saving mode.",
+            "If your device temporarily loses signal or stays offline during a reset, the notification waits up to 12 hours so you can receive it once reconnected.",
+            "If your browser or iPhone refreshes its notification token in the background, your alert subscription and language preference stay active without turning Notify me back on.",
+          ],
+        },
+      },
+      id: {
+        title: "Notifikasi Reset Lebih Andal di iPhone & Perangkat Lain",
+        summary:
+          "Notifikasi reset kini masuk lebih konsisten di aplikasi Layar Utama iPhone, Android, dan browser desktop.",
+        sections: {
+          fixed: [
+            "Peringatan reset kini dikirim dengan prioritas tinggi agar notifikasi tetap bisa masuk saat layar terkunci atau perangkat dalam mode hemat daya.",
+            "Jika perangkat sempat hilang sinyal atau offline saat reset terjadi, notifikasi tetap disimpan hingga 12 jam agar langsung masuk begitu online kembali.",
+            "Jika browser atau iPhone memperbarui token notifikasi di latar belakang, langganan dan pilihan bahasa kamu tetap aktif tanpa perlu menyalakan ulang tombol Beri tahu saya.",
+          ],
+        },
+      },
+    },
+  },
+  {
     version: "0.5.1",
     tag: "v0.5.1",
     publishedOn: "2026-11-29",
-    isLatest: true,
     content: {
       en: {
         title: "Automatic Tab Refresh on Reset Alerts",

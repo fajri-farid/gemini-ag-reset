@@ -4,7 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 import type { PushNotificationPayload, StoredPushSubscription } from "@/lib/push";
 import { nextPushPage } from "@/lib/server/push-outbox";
 import { readPushRequest, subscribeRequestSchema, unsubscribeSchema, validVapidKeys } from "@/lib/server/push-request";
-import { hashPushEndpoint, sendResetPushPage, sendTestPushToSubscription } from "@/lib/server/push-service";
+import {
+  buildPushRequestOptions,
+  hashPushEndpoint,
+  PUSH_DELIVERY_TIMEOUT_MS,
+  PUSH_DELIVERY_TTL_SECONDS,
+  PUSH_DELIVERY_URGENCY,
+  sendResetPushPage,
+  sendTestPushToSubscription,
+} from "@/lib/server/push-service";
 
 const keyPair = createECDH("prime256v1");
 keyPair.generateKeys();
@@ -35,6 +43,26 @@ describe("push requests", () => {
     expect(subscribeRequestSchema.safeParse({ ...input, keys: { ...keys, p256dh: Buffer.alloc(65, 4).toString("base64url") } }).success).toBe(false);
     expect(unsubscribeSchema.safeParse({ endpoint: input.endpoint }).success).toBe(false);
     expect(unsubscribeSchema.safeParse({ endpoint: input.endpoint, auth: keys.auth }).success).toBe(true);
+    expect(
+      subscribeRequestSchema.safeParse({
+        endpoint: input.endpoint,
+        keys,
+        previousSubscription: {
+          endpoint: "https://web.push.apple.com/old-token",
+          auth: keys.auth,
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      subscribeRequestSchema.safeParse({
+        endpoint: input.endpoint,
+        keys,
+        previousSubscription: {
+          endpoint: "https://web.push.apple.com/old-token",
+          auth: "bad",
+        },
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects oversized, non-JSON and cross-origin browser requests", async () => {
@@ -74,19 +102,73 @@ describe("push delivery", () => {
       recipient("retry-503"),
       recipient("permanent-403"),
     ];
-    const result = await sendResetPushPage(reset, recipients, {
-      async send(subscription, payload) {
-        const status = Number(subscription.endpoint.match(/-(\d+)$/)?.[1]);
-        if (status) throw Object.assign(new Error("Mock push status"), { statusCode: status });
-        accepted.push(payload);
+    const result = await sendResetPushPage(
+      reset,
+      recipients,
+      {
+        async send(subscription, payload) {
+          const status = Number(subscription.endpoint.match(/-(\d+)$/)?.[1]);
+          if (status) throw Object.assign(new Error("Mock push status"), { statusCode: status });
+          accepted.push(payload);
+        },
       },
-    });
+      { retryDelayMs: 0 },
+    );
     expect(result.accepted).toBe(2);
     expect(result.failed).toBe(1);
     expect(result.expired.map(({ id }) => id)).toEqual(["expired-404", "expired-410"]);
     expect(result.retryIds).toEqual(["retry-429", "retry-503"]);
+    expect(result.statusCounts).toEqual({
+      "404": 1,
+      "410": 1,
+      "429": 1,
+      "503": 1,
+      "403": 1,
+    });
     expect(accepted[0].title).toContain("Gemini quota just reset");
     expect(accepted[1].title).toContain("Kuota Gemini baru saja reset");
+  });
+
+  it("sets high urgency, 12h TTL, and 8s timeout in push request options", () => {
+    const vapid = {
+      publicKey: "pub",
+      privateKey: "priv",
+      subject: "https://tracker.example",
+    };
+    const options = buildPushRequestOptions({ tag: "gemini-reset-123" }, vapid);
+    expect(options.urgency).toBe(PUSH_DELIVERY_URGENCY);
+    expect(options.urgency).toBe("high");
+    expect(options.TTL).toBe(PUSH_DELIVERY_TTL_SECONDS);
+    expect(options.timeout).toBe(PUSH_DELIVERY_TIMEOUT_MS);
+    expect(options.topic).toHaveLength(32);
+    expect(options.vapidDetails).toEqual(vapid);
+  });
+
+  it("recovers transient delivery timeouts on inline retry within the same run", async () => {
+    const attempts = new Map<string, number>();
+    const recipients = [recipient("apns-flaky"), recipient("apns-timeout")];
+    const result = await sendResetPushPage(
+      reset,
+      recipients,
+      {
+        async send(subscription) {
+          const count = (attempts.get(subscription.endpoint) ?? 0) + 1;
+          attempts.set(subscription.endpoint, count);
+          if (subscription.endpoint.endsWith("apns-flaky") && count === 1) {
+            throw Object.assign(new Error("Transient 503"), { statusCode: 503 });
+          }
+          if (subscription.endpoint.endsWith("apns-timeout")) {
+            throw Object.assign(new Error("Timed out"), { code: "ETIMEDOUT" });
+          }
+        },
+      },
+      { maxInlineRetries: 1, retryDelayMs: 0 },
+    );
+
+    expect(result.accepted).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(result.retryIds).toEqual(["apns-timeout"]);
+    expect(result.statusCounts).toEqual({ timeout: 1 });
   });
 
   it("persists the page cursor and retries only failed recipients up to three attempts", () => {
