@@ -12,8 +12,12 @@ export async function POST(request: NextRequest) {
     if (!await reservePushAttempt(request, "subscribe")) {
       return pushError(429, "Too many push subscription requests.");
     }
-    const { existingOnly, ...subscription } = input.data;
-    const active = await getPushSubscriptionRepository().upsert(subscription, existingOnly);
+    const { existingOnly, previousSubscription, ...subscription } = input.data;
+    const active = await getPushSubscriptionRepository().upsert(
+      subscription,
+      existingOnly,
+      previousSubscription,
+    );
     if (!active && !existingOnly) return pushError(403, "Could not update this subscription.");
     return NextResponse.json({ active }, { headers: { "Cache-Control": "no-store" } });
   } catch {

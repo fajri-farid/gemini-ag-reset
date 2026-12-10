@@ -46,8 +46,12 @@ export const pushSubscriptionSchema = z.object({
   }),
 });
 export const subscribeSchema = pushSubscriptionSchema.extend({ locale: pushLocaleSchema });
-export const subscribeRequestSchema = subscribeSchema.extend({ existingOnly: z.boolean().default(false) });
 export const unsubscribeSchema = z.object({ endpoint: endpointSchema, auth: authSchema });
+export const subscribeRequestSchema = pushSubscriptionSchema.extend({
+  locale: z.enum(["en", "id"]).optional(),
+  existingOnly: z.boolean().default(false),
+  previousSubscription: unsubscribeSchema.optional(),
+});
 
 export function pushError(status: number, message: string) {
   return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });

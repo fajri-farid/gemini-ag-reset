@@ -4,13 +4,26 @@ import { FieldPath, type DocumentSnapshot, type Timestamp } from "firebase-admin
 import { sendNotification } from "web-push";
 import { buildResetPushPayload, buildTestPushPayload, type PushNotificationPayload, type PushSubscriptionInput, type StoredPushSubscription } from "@/lib/push";
 import { getSiteOrigin } from "@/lib/site-url";
-import type { ResetRecord } from "@/lib/types";
+import type { Locale, ResetRecord } from "@/lib/types";
 import { getAdminFirestore, isFirebaseAdminConfigured } from "./firebase-admin";
 import { subscribeSchema, validVapidKeys } from "./push-request";
 
 export const PUSH_SUBSCRIPTIONS_COLLECTION = "push_subscriptions";
 export const PUSH_PAGE_SIZE = 50;
+export const PUSH_DELIVERY_TTL_SECONDS = 12 * 60 * 60;
+export const PUSH_DELIVERY_TIMEOUT_MS = 8_000;
+export const PUSH_DELIVERY_URGENCY = "high" as const;
+export const PUSH_INLINE_RETRY_DELAY_MS = 500;
 type ResetForPush = Pick<ResetRecord, "tweetId" | "tweetText" | "summary" | "kind" | "plans">;
+export interface PushSubscriptionRotationProof {
+  endpoint: string;
+  auth: string;
+}
+export interface PushSubscriptionUpsertInput {
+  endpoint: string;
+  keys: PushSubscriptionInput["keys"];
+  locale?: Locale;
+}
 
 export function hashPushEndpoint(endpoint: string): string {
   return createHash("sha256").update(endpoint.trim()).digest("hex");
@@ -71,21 +84,56 @@ export function getPushSubscriptionRepository() {
   const collection = db.collection(PUSH_SUBSCRIPTIONS_COLLECTION);
 
   return {
-    async upsert(input: PushSubscriptionInput, existingOnly: boolean): Promise<boolean> {
-      const ref = collection.doc(hashPushEndpoint(input.endpoint));
+    async upsert(
+      input: PushSubscriptionUpsertInput,
+      existingOnly: boolean,
+      previousSubscription?: PushSubscriptionRotationProof,
+    ): Promise<boolean> {
+      const id = hashPushEndpoint(input.endpoint);
+      const ref = collection.doc(id);
+      const oldId = previousSubscription ? hashPushEndpoint(previousSubscription.endpoint) : null;
+      const oldRef = oldId && oldId !== id ? collection.doc(oldId) : null;
+
       return db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
+        const oldSnap = oldRef ? await tx.get(oldRef) : null;
         const previous = snap.data();
         if (!previous && existingOnly) return false;
         if (previous && !matchesAuth(previous.keys?.auth, input.keys.auth)) return false;
-        if (previous?.keys?.p256dh === input.keys.p256dh && previous.locale === input.locale) return true;
-        const now = new Date().toISOString();
-        tx.set(ref, {
-          ...input,
-          id: ref.id,
-          createdAt: previous?.createdAt ?? now,
-          updatedAt: now,
-        });
+
+        const oldData = oldSnap?.data();
+        const canRotateOld = Boolean(
+          oldRef &&
+            oldData &&
+            previousSubscription &&
+            matchesAuth(oldData.keys?.auth, previousSubscription.auth),
+        );
+        const inheritedLocale: Locale | undefined =
+          canRotateOld && (oldData?.locale === "id" || oldData?.locale === "en")
+            ? oldData.locale
+            : undefined;
+        const existingLocale: Locale | undefined =
+          previous?.locale === "id" || previous?.locale === "en"
+            ? previous.locale
+            : undefined;
+        const resolvedLocale: Locale = input.locale ?? inheritedLocale ?? existingLocale ?? "en";
+
+        const unchanged =
+          previous?.keys?.p256dh === input.keys.p256dh && previous.locale === resolvedLocale;
+        if (!unchanged) {
+          const now = new Date().toISOString();
+          tx.set(ref, {
+            endpoint: input.endpoint,
+            keys: input.keys,
+            locale: resolvedLocale,
+            id: ref.id,
+            createdAt: previous?.createdAt ?? now,
+            updatedAt: now,
+          });
+        }
+        if (canRotateOld && oldRef) {
+          tx.delete(oldRef);
+        }
         return true;
       });
     },
@@ -129,6 +177,19 @@ export function getPushSubscriptionRepository() {
   };
 }
 
+export function buildPushRequestOptions(
+  payload: Pick<PushNotificationPayload, "tag">,
+  vapid: NonNullable<ReturnType<typeof getVapidConfig>>,
+) {
+  return {
+    TTL: PUSH_DELIVERY_TTL_SECONDS,
+    timeout: PUSH_DELIVERY_TIMEOUT_MS,
+    urgency: PUSH_DELIVERY_URGENCY,
+    topic: createHash("sha256").update(payload.tag).digest("base64url").slice(0, 32),
+    vapidDetails: vapid,
+  };
+}
+
 export function createDefaultPushSender(): PushSender {
   const vapid = getVapidConfig();
   return {
@@ -140,45 +201,99 @@ export function createDefaultPushSender(): PushSender {
       await sendNotification(
         { endpoint: parsed.data.endpoint, keys: parsed.data.keys },
         JSON.stringify(payload),
-        {
-          TTL: 3600,
-          timeout: 3500,
-          topic: createHash("sha256").update(payload.tag).digest("base64url").slice(0, 32),
-          vapidDetails: vapid,
-        },
+        buildPushRequestOptions(payload, vapid),
       );
     },
   };
+}
+
+function classifyPushErrorBucket(reason: unknown): {
+  kind: "expired" | "retry" | "failed";
+  bucket: string;
+} {
+  const err = reason as { statusCode?: unknown; code?: unknown; name?: unknown } | null;
+  const status = typeof err?.statusCode === "number" ? err.statusCode : undefined;
+  if (status === 404 || status === 410) {
+    return { kind: "expired", bucket: String(status) };
+  }
+  if (!status || status === 429 || status >= 500) {
+    const code = typeof err?.code === "string" && err.code.trim() ? err.code.trim() : null;
+    const isTimeout =
+      code === "ETIMEDOUT" ||
+      code === "ESOCKETTIMEDOUT" ||
+      err?.name === "TimeoutError" ||
+      err?.name === "AbortError";
+    return {
+      kind: "retry",
+      bucket: status ? String(status) : isTimeout ? "timeout" : "network",
+    };
+  }
+  return { kind: "failed", bucket: String(status) };
+}
+
+function sleepMs(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export async function sendResetPushPage(
   reset: ResetForPush,
   recipients: readonly PushRecipient[],
   sender: PushSender,
+  options?: { maxInlineRetries?: number; retryDelayMs?: number },
 ) {
   const payloads = {
     en: buildResetPushPayload(reset, "en"),
     id: buildResetPushPayload(reset, "id"),
   };
-  const outcomes = await Promise.allSettled(
-    recipients.map((recipient) => sender.send(recipient, payloads[recipient.locale])),
-  );
+  const maxInlineRetries = options?.maxInlineRetries ?? 1;
+  const retryDelayMs = options?.retryDelayMs ?? PUSH_INLINE_RETRY_DELAY_MS;
+
   const expired: PushRecipient[] = [];
-  const retryIds: string[] = [];
+  const statusCounts: Record<string, number> = {};
   let accepted = 0;
   let failed = 0;
-  outcomes.forEach((outcome, index) => {
-    const recipient = recipients[index];
-    if (outcome.status === "fulfilled") {
-      accepted += 1;
-      return;
+  let pending: PushRecipient[] = [...recipients];
+
+  for (let attempt = 0; attempt <= maxInlineRetries && pending.length > 0; attempt += 1) {
+    if (attempt > 0) {
+      await sleepMs(retryDelayMs);
     }
-    const status = (outcome.reason as { statusCode?: number } | null)?.statusCode;
-    if (status === 404 || status === 410) expired.push(recipient);
-    else if (!status || status === 429 || status >= 500) retryIds.push(recipient.id);
-    else failed += 1;
-  });
-  return { accepted, failed, expired, retryIds };
+
+    const outcomes = await Promise.allSettled(
+      pending.map((recipient) => sender.send(recipient, payloads[recipient.locale])),
+    );
+    const nextPending: PushRecipient[] = [];
+
+    outcomes.forEach((outcome, index) => {
+      const recipient = pending[index];
+      if (outcome.status === "fulfilled") {
+        accepted += 1;
+        return;
+      }
+
+      const classified = classifyPushErrorBucket(outcome.reason);
+      if (classified.kind === "retry" && attempt < maxInlineRetries) {
+        nextPending.push(recipient);
+        return;
+      }
+
+      statusCounts[classified.bucket] = (statusCounts[classified.bucket] ?? 0) + 1;
+      if (classified.kind === "expired") expired.push(recipient);
+      else if (classified.kind === "retry") nextPending.push(recipient);
+      else failed += 1;
+    });
+
+    pending = nextPending;
+  }
+
+  return {
+    accepted,
+    failed,
+    expired,
+    retryIds: pending.map((recipient) => recipient.id),
+    statusCounts,
+  };
 }
 
 export async function loadPushPage(
