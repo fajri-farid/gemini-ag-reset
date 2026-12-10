@@ -5,6 +5,16 @@ All notable changes to **Gemini Resets** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-11-29
+
+Keep open Gemini Resets tabs up to date automatically when a reset notification arrives or is opened.
+
+### Fixed
+
+- **Automatic soft refresh on reset notifications**: If you already have Gemini Resets open when a reset alert arrives or when you open the notification, the status card, metrics, heatmap, and announcements list update quietly without a manual page reload.
+- **No interruption while writing or sharing**: If you have **Write a note** or the **Share** modal open when an alert arrives, the update waits until you close it.
+- **Preserve loaded archive history**: Newly announced resets appear at the top of the announcements list without clearing older items you already loaded.
+
 ## [0.5.0] - 2026-11-29
 
 Tell at a glance whether a Gemini quota announcement is a regular reset, a banked reset, or both, and which plans are included.
@@ -67,6 +77,7 @@ First public release of **Gemini Resets** for tracking `@_mohansolo` Gemini quot
 - Automated hourly checks for new reset announcements with a live "Last checked" status indicator.
 - Version badge and dedicated `/changelog` page to follow future product updates.
 
+[0.5.1]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.2.0...v0.3.0

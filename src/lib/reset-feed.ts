@@ -1,6 +1,11 @@
 import { compareResetsDescending, computeFeedIntervals } from "./metrics";
 import { normalizeResetKind, normalizeResetPlans } from "./reset-meta";
-import type { ResetEvidence, ResetFeedCursor, ResetFeedPage } from "./types";
+import type {
+  ResetEvidence,
+  ResetFeedCursor,
+  ResetFeedItem,
+  ResetFeedPage,
+} from "./types";
 
 export function paginateResetFeed(
   orderedResets: readonly ResetEvidence[],
@@ -30,5 +35,26 @@ export function paginateResetFeed(
       batch.length > count
         ? { tweetId: last.tweetId, resetAt: new Date(last.resetAt).toISOString() }
         : null,
+  };
+}
+
+export function mergeFreshResetFeedPage(
+  freshFirstPage: ResetFeedPage,
+  extraItems: readonly ResetFeedItem[],
+  loadedNextCursor?: ResetFeedCursor | null,
+): ResetFeedPage {
+  if (extraItems.length === 0) {
+    return freshFirstPage;
+  }
+
+  const freshIds = new Set(freshFirstPage.items.map((item) => item.tweetId));
+  const olderItems = extraItems.filter((item) => !freshIds.has(item.tweetId));
+
+  return {
+    items: [...freshFirstPage.items, ...olderItems],
+    nextCursor:
+      loadedNextCursor === undefined
+        ? freshFirstPage.nextCursor
+        : loadedNextCursor,
   };
 }

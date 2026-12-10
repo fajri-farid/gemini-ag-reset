@@ -1,6 +1,6 @@
 import { siteConfig } from "@/config/site";
 
-export const CURRENT_VERSION = "0.5.0";
+export const CURRENT_VERSION = "0.5.1";
 export const CURRENT_TAG = `v${CURRENT_VERSION}`;
 
 export type ReleaseChangeCategory = "added" | "improved" | "fixed";
@@ -32,10 +32,41 @@ export function getGitHubReleaseUrl(tag: string): string {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: "0.5.1",
+    tag: "v0.5.1",
+    publishedOn: "2026-11-29",
+    isLatest: true,
+    content: {
+      en: {
+        title: "Automatic Tab Refresh on Reset Alerts",
+        summary:
+          "Keep open Gemini Resets tabs up to date automatically when a reset notification arrives or is opened.",
+        sections: {
+          fixed: [
+            "If you already have Gemini Resets open when a reset alert arrives or when you open the notification, the status card, metrics, heatmap, and announcements list update quietly without a manual page reload.",
+            "If you have Write a note or the Share modal open when an alert arrives, the update waits until you close it.",
+            "Newly announced resets appear at the top of the announcements list without clearing older items you already loaded.",
+          ],
+        },
+      },
+      id: {
+        title: "Pembaruan Tab Otomatis Saat Notifikasi Reset",
+        summary:
+          "Tab Gemini Resets yang sudah terbuka kini ikut diperbarui secara otomatis saat notifikasi reset masuk atau dibuka.",
+        sections: {
+          fixed: [
+            "Jika tab Gemini Resets sudah terbuka saat notifikasi reset masuk atau saat kamu membuka notifikasinya, kartu status, metrik, heatmap, dan daftar pengumuman langsung diperbarui secara halus tanpa perlu muat ulang manual.",
+            "Jika kamu sedang membuka modal Tulis catatan atau Bagikan saat notifikasi masuk, pembaruan akan menunggu hingga modal ditutup.",
+            "Pengumuman reset terbaru langsung muncul di urutan paling atas tanpa menghapus riwayat lama yang sudah kamu muat.",
+          ],
+        },
+      },
+    },
+  },
+  {
     version: "0.5.0",
     tag: "v0.5.0",
     publishedOn: "2026-11-29",
-    isLatest: true,
     content: {
       en: {
         title: "Banked Resets & Plan Labels",

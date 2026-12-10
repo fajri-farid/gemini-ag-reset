@@ -2,7 +2,13 @@ import { ArrowUpRight, ChevronDown, Share2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { formatGapBadge, formatTimestamp } from "@/lib/datetime";
 import type { Dictionary } from "@/lib/i18n";
-import type { Locale, ResetFeedItem, ResetFeedPage } from "@/lib/types";
+import { mergeFreshResetFeedPage } from "@/lib/reset-feed";
+import type {
+  Locale,
+  ResetFeedCursor,
+  ResetFeedItem,
+  ResetFeedPage,
+} from "@/lib/types";
 import { ResetKindBadge, ResetPlanBadge } from "./ResetMetaBadges";
 
 interface ResetAnnouncementsFeedProps {
@@ -24,11 +30,16 @@ export function ResetAnnouncementsFeed({
   timeZone,
   onShareItem,
 }: ResetAnnouncementsFeedProps) {
-  const [page, setPage] = useState(initialPage);
+  const [extraItems, setExtraItems] = useState<ResetFeedItem[]>([]);
+  const [loadedNextCursor, setLoadedNextCursor] = useState<
+    ResetFeedCursor | null | undefined
+  >(undefined);
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const loadMoreButton = useRef<HTMLButtonElement>(null);
+
+  const page = mergeFreshResetFeedPage(initialPage, extraItems, loadedNextCursor);
 
   async function loadMore() {
     if (isLoading || !page.nextCursor) {
@@ -51,7 +62,8 @@ export function ResetAnnouncementsFeed({
       if (document.activeElement === loadMoreButton.current) {
         setFocusId(newItems[0]?.tweetId ?? null);
       }
-      setPage({ items: [...page.items, ...newItems], nextCursor: nextPage.nextCursor });
+      setExtraItems((previous) => [...previous, ...newItems]);
+      setLoadedNextCursor(nextPage.nextCursor);
     } catch {
       setHasError(true);
     } finally {
