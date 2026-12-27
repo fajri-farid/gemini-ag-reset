@@ -12,6 +12,8 @@ import {
 } from "@/lib/server/sync-diagnostics";
 import { runSync } from "@/lib/server/sync-service";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const context = { runId: createSyncRunId(), trigger: "cron" } as const;
   const auth = verifyCronRequest(request);
@@ -43,11 +45,16 @@ export async function POST(request: Request) {
     onRevalidate: revalidatePublicTrackerStatus,
   });
 
+  // A provider cooldown should not send a false recovery notification.
+  if (result.paused) {
+    return NextResponse.json({ ok: false, skipped: result.skipped, runId: result.log.id }, { status: 503 });
+  }
   const ok = result.log.status === "ok";
   const httpStatus = ok ? 200 : 502;
   return NextResponse.json(
     {
       ok,
+      skipped: result.skipped,
       runId: result.log.id,
       httpStatus,
       savedCount: result.savedResets.length,

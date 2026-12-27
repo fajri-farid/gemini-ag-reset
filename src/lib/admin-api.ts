@@ -2,7 +2,19 @@ import { noteCursorParams, type NotesCursor, type SiteStats, type StickyNote, ty
 import type { SerializedPushSubscription } from "./push-client";
 import type { Locale, ResetKind, ResetRecord, SyncLog, SyncStatus } from "./types";
 
+export interface SocialUsage {
+  balance: number | null;
+  requests: number;
+  empty: number;
+  failed: number;
+  tweets: number;
+  duplicates: number;
+  monthTweets: number;
+  pending: number;
+}
+
 export interface AdminDashboardResponse {
+  usage?: SocialUsage | null;
   resets: ResetRecord[];
   syncStatus: SyncStatus;
 }
@@ -24,6 +36,7 @@ export interface AdminLogsResponse {
 }
 
 export interface AdminSyncResponse {
+  skipped?: string;
   ok: boolean;
   runId: string;
   dryRun: boolean;

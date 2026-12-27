@@ -2,7 +2,7 @@ import { siteConfig } from "@/config/site";
 import { getSiteOrigin } from "@/lib/site-url";
 
 export const SEO_DESCRIPTION =
-  "Live Gemini quota reset tracker for Antigravity. Tracks @_mohansolo (Varun Mohan) hourly with instant reset status, daily heatmap, and verified X announcement archive.";
+  "Live Gemini quota reset tracker for Antigravity. Tracks @_mohansolo (Varun Mohan) every 20 minutes with instant reset status, daily heatmap, and verified X announcement archive.";
 
 export const SEO_KEYWORDS: readonly string[] = [
   "Gemini Resets",
@@ -64,7 +64,7 @@ export function buildHomeJsonLd(rawSiteUrl?: string): HomeJsonLdGraph {
         keywords: SEO_KEYWORDS.join(", "),
         featureList: [
           "Instant reset status badge (RESET RECENTLY vs WAITING)",
-          "Hourly automated tracking of @_mohansolo (Varun Mohan) on X",
+          "Automated tracking every 20 minutes of @_mohansolo (Varun Mohan) on X",
           "Dynamic Start daily reset heatmap",
           "Varun time (Pacific Time) vs browser local timezone toggle",
           "Verified chronological archive linked directly to original X posts",
@@ -99,7 +99,7 @@ export function buildHomeJsonLd(rawSiteUrl?: string): HomeJsonLdGraph {
             name: "How often does Gemini Resets check for quota resets?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "Gemini Resets checks @_mohansolo automatically every 60 minutes and displays when the tracker last checked on the homepage.",
+              text: "Gemini Resets checks @_mohansolo automatically every 20 minutes and displays when the tracker last checked on the homepage.",
             },
           },
           {
@@ -115,7 +115,7 @@ export function buildHomeJsonLd(rawSiteUrl?: string): HomeJsonLdGraph {
             name: "Bagaimana cara cek reset kuota Gemini di Antigravity?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "Buka Gemini Resets untuk melihat status reset kuota Gemini terbaru secara instan, heatmap harian, dan arsip pengumuman terverifikasi dari @_mohansolo di X yang dicek otomatis setiap 60 menit.",
+              text: "Buka Gemini Resets untuk melihat status reset kuota Gemini terbaru secara instan, heatmap harian, dan arsip pengumuman terverifikasi dari @_mohansolo di X yang dicek otomatis setiap 20 menit.",
             },
           },
         ],
@@ -131,12 +131,12 @@ export function buildLlmsTxt(rawSiteUrl?: string): string {
     `# ${siteConfig.name}`,
     "",
     `> ${SEO_DESCRIPTION}`,
-    "> Ringkasan (ID): Tracker gratis untuk cek reset kuota Gemini di Antigravity secara otomatis setiap 60 menit dari akun X @_mohansolo, lengkap dengan status instan, heatmap harian, zona waktu lokal/PT, dan tautan bukti tweet asli.",
+    "> Ringkasan (ID): Tracker gratis untuk cek reset kuota Gemini di Antigravity secara otomatis setiap 20 menit dari akun X @_mohansolo, lengkap dengan status instan, heatmap harian, zona waktu lokal/PT, dan tautan bukti tweet asli.",
     "",
     "## Overview",
     `- Canonical URL: ${origin}/`,
     `- Monitored Account: ${siteConfig.targetAccount.name} (${siteConfig.targetAccount.handle}, ${siteConfig.targetAccount.profileUrl})`,
-    "- Update Cadence: Automated hourly checks (every 60 minutes)",
+    "- Update Cadence: Automated checks (every 20 minutes)",
     "- Languages: English (default) and Bahasa Indonesia",
     "- Timezones: Pacific Time (America/Los_Angeles / Varun time) and viewer local timezone",
     `- Creator: ${siteConfig.developer.name} (${siteConfig.developer.website})`,

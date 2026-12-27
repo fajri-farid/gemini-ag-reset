@@ -1,5 +1,7 @@
 "use client";
 
+import { SocialUsagePanel } from "./SocialUsagePanel";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -35,6 +37,7 @@ import {
   updateTrackingStartedAt,
   type AdminPushStatusResponse,
   type AdminSyncResponse,
+  type SocialUsage,
   type CreateManualResetInput,
   type UpdateAdminNoteInput,
   type UpdateManualResetInput,
@@ -69,6 +72,7 @@ export function AdminAuthGate() {
     message: string;
   } | null>(null);
   const [resets, setResets] = useState<ResetRecord[]>([]);
+  const [usage, setUsage] = useState<SocialUsage | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [logHistory, setLogHistory] = useState<{ logs: SyncLog[]; error?: string }>({
     logs: [],
@@ -108,6 +112,7 @@ export function AdminAuthGate() {
       ]);
 
       setResets(dashboard.resets);
+      setUsage(dashboard.usage ?? null);
       setSyncStatus(dashboard.syncStatus);
       setLogHistory((current) =>
         "logs" in logsResponse
@@ -148,6 +153,7 @@ export function AdminAuthGate() {
       } else {
         setAccessError(null);
         setResets([]);
+        setUsage(null);
         setSyncStatus(null);
         setLogHistory({ logs: [] });
         setNotes([]);
@@ -387,17 +393,17 @@ export function AdminAuthGate() {
     try {
       const token = await withIdToken();
       const result = await triggerAdminSync(token, dryRun);
-      setLastSyncResult(result);
+      setLastSyncResult(result.skipped ? null : result);
       if (user) {
         await loadAdminData(user);
       }
       setFeedback({
         tone: result.ok ? "success" : "error",
-        message: result.ok
+        message: result.skipped ?? (result.ok
           ? dryRun
             ? `Dry-Run completed (${result.log.fetchedCount} tweet evaluated, DB unchanged).`
             : `Live sync completed (saved ${result.log.savedCount} reset).`
-          : formatSyncLogFailure(result.log),
+          : formatSyncLogFailure(result.log)),
       });
       return result;
     } catch (err) {
@@ -640,6 +646,8 @@ export function AdminAuthGate() {
               Loading sync status...
             </div>
           )}
+
+          <SocialUsagePanel usage={usage} />
 
           <AdminPushPanel
             pushStatus={pushStatus}

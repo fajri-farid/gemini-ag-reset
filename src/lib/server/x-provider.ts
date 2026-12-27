@@ -13,6 +13,7 @@ export interface XDataProvider {
   fetchNewTweets(
     username: string,
     sinceId?: string | null,
+    options?: SearchOptions,
   ): Promise<FetchedTweet[]>;
 }
 
@@ -32,42 +33,17 @@ interface SocialDataSearchResponse {
 
 const NUMERIC_ID_REGEX = /^\d+$/;
 const SOCIALDATA_TIMEOUT_MS = 15_000;
-const SOCIALDATA_RETRY_DELAY_MS = 2_500;
-const SOCIALDATA_RETRY_ELAPSED_LIMIT_MS = 11_000;
-
-function delay(ms: number): Promise<void> {
-  if (ms <= 0) {
-    return Promise.resolve();
-  }
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
-
-function isRetryableSocialDataError(error: unknown): boolean {
-  if (!(error instanceof SyncProviderError)) {
-    return false;
-  }
-  if (error.code === "network_error") {
-    return true;
-  }
-  return (
-    error.upstreamHttpStatus !== undefined &&
-    error.upstreamHttpStatus >= 500
-  );
+export interface SearchOptions {
+  sinceTime?: number;
+  onResponse?: (raw: number, duplicates: number) => void;
 }
 
 export class SocialDataXProvider implements XDataProvider {
   private readonly apiKey: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly retryDelayMs: number;
-  private readonly now: () => number;
-
   constructor(options?: {
     apiKey?: string;
     fetchImpl?: typeof fetch;
-    retryDelayMs?: number;
-    now?: () => number;
   }) {
     this.apiKey = (
       options?.apiKey ??
@@ -75,8 +51,6 @@ export class SocialDataXProvider implements XDataProvider {
       ""
     ).trim();
     this.fetchImpl = options?.fetchImpl ?? fetch;
-    this.retryDelayMs = Math.max(0, options?.retryDelayMs ?? SOCIALDATA_RETRY_DELAY_MS);
-    this.now = options?.now ?? (() => Date.now());
   }
 
   private async requestSearchResponse(url: string): Promise<{
@@ -113,6 +87,7 @@ export class SocialDataXProvider implements XDataProvider {
   async fetchNewTweets(
     username: string,
     sinceId?: string | null,
+    options?: SearchOptions,
   ): Promise<FetchedTweet[]> {
     if (!this.apiKey) {
       throw new SyncProviderError("missing_config", "SOCIALDATA_API_KEY is not configured.");
@@ -124,10 +99,12 @@ export class SocialDataXProvider implements XDataProvider {
     }
 
     const cleanSinceId = sinceId?.trim() ?? "";
-    const hasValidSinceId = NUMERIC_ID_REGEX.test(cleanSinceId);
+    const hasValidSinceId = /^[1-9]\d*$/.test(cleanSinceId);
     const queryParts = [`from:${cleanUsername}`, "-filter:retweets", "-filter:replies"];
     if (hasValidSinceId) {
       queryParts.push(`since_id:${cleanSinceId}`);
+    } else if (options?.sinceTime) {
+      queryParts.push(`since_time:${options.sinceTime}`);
     }
 
     const searchParams = new URLSearchParams({
@@ -136,24 +113,8 @@ export class SocialDataXProvider implements XDataProvider {
     });
 
     const searchUrl = `https://api.socialdata.tools/twitter/search?${searchParams.toString()}`;
-    const firstAttemptStartedAt = this.now();
-    let response: Response;
-    let signal: AbortSignal;
-
-    try {
-      ({ response, signal } = await this.requestSearchResponse(searchUrl));
-    } catch (error) {
-      const elapsedMs = Math.max(0, this.now() - firstAttemptStartedAt);
-      if (
-        !isRetryableSocialDataError(error) ||
-        elapsedMs >= SOCIALDATA_RETRY_ELAPSED_LIMIT_MS
-      ) {
-        throw error;
-      }
-
-      await delay(this.retryDelayMs);
-      ({ response, signal } = await this.requestSearchResponse(searchUrl));
-    }
+    // Retry only on the next scheduled run, through the shared request guard.
+    const { response, signal } = await this.requestSearchResponse(searchUrl);
 
     let payload: SocialDataSearchResponse | null;
     try {
@@ -178,6 +139,8 @@ export class SocialDataXProvider implements XDataProvider {
     const rawTweets = payload.tweets as SocialDataRawTweet[];
 
     const sinceIdBigInt = hasValidSinceId ? BigInt(cleanSinceId) : null;
+    const seen = new Set<string>();
+    let duplicates = 0;
     const parsed: FetchedTweet[] = [];
 
     for (const item of rawTweets) {
@@ -210,7 +173,8 @@ export class SocialDataXProvider implements XDataProvider {
         continue;
       }
 
-      if (sinceIdBigInt !== null && BigInt(rawId) <= sinceIdBigInt) {
+      if (seen.has(rawId) || (sinceIdBigInt !== null && BigInt(rawId) <= sinceIdBigInt)) {
+        duplicates++;
         continue;
       }
 
@@ -234,6 +198,7 @@ export class SocialDataXProvider implements XDataProvider {
         continue;
       }
 
+      seen.add(rawId);
       parsed.push({
         tweetId: rawId,
         tweetText,
@@ -242,6 +207,7 @@ export class SocialDataXProvider implements XDataProvider {
       });
     }
 
+    options?.onResponse?.(rawTweets.length, duplicates);
     return parsed.sort((a, b) => {
       const idA = BigInt(a.tweetId);
       const idB = BigInt(b.tweetId);

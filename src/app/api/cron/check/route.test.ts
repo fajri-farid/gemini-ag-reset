@@ -31,7 +31,7 @@ describe("POST /api/cron/check diagnostics", () => {
   });
 
   it("correlates a SocialData 500 across the HTTP response, history, and runtime log", async () => {
-    const repo = new resetRepository.InMemoryResetRepository();
+    const repo = new resetRepository.InMemoryResetRepository({ syncStatus: { lastSeenTweetId: "1" } });
     vi.spyOn(firebaseAdmin, "isFirebaseAdminConfigured").mockReturnValue(true);
     vi.spyOn(resetRepository, "getResetRepository").mockReturnValue(repo);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("untrusted-upstream-body", { status: 500 })));

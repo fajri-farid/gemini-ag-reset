@@ -5,6 +5,20 @@ All notable changes to **Gemini Resets** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-27
+
+Monitor SocialData usage in Admin and keep reset tracking on a 20-minute schedule.
+
+### Added
+
+- **SocialData usage** shows your account balance, estimated tweet costs, empty searches, and failed searches. It flags low balance and unusually high tweet volume.
+
+### Improved
+
+- Scheduled reset checks run every 20 minutes. Live Sync shares the search limit with scheduled checks.
+- Use **Test cached posts** in Admin to test classification without making a new SocialData search.
+- If classification fails, the tracker can retry with the posts it already retrieved.
+
 ## [0.6.0] - 2026-12-11
 
 Check the latest Gemini quota reset status on your phone in one single screen without scrolling.
@@ -98,6 +112,7 @@ First public release of **Gemini Resets** for tracking `@_mohansolo` Gemini quot
 - Automated hourly checks for new reset announcements with a live "Last checked" status indicator.
 - Version badge and dedicated `/changelog` page to follow future product updates.
 
+[0.6.1]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/fajri-farid/gemini-ag-reset/compare/v0.5.0...v0.5.1

@@ -21,7 +21,7 @@ export interface ClassificationResult {
 }
 
 export interface ResetClassifier {
-  classify(tweetText: string): Promise<ClassificationResult>;
+  classify(tweetText: string, budgetMs?: number): Promise<ClassificationResult>;
 }
 
 const ClassifierResponseSchema = z.object({
@@ -62,7 +62,7 @@ export class GeminiResetClassifier implements ResetClassifier {
     ).trim();
   }
 
-  async classify(tweetText: string): Promise<ClassificationResult> {
+  async classify(tweetText: string, budgetMs?: number): Promise<ClassificationResult> {
     if (!this.apiKey) {
       throw new SyncProviderError("missing_config", "GEMINI_API_KEY is not configured.");
     }
@@ -82,7 +82,7 @@ export class GeminiResetClassifier implements ResetClassifier {
     }
 
     const ai = new GoogleGenAI({ apiKey: this.apiKey });
-    const signal = AbortSignal.timeout(GEMINI_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(Math.min(budgetMs ?? GEMINI_TIMEOUT_MS, GEMINI_TIMEOUT_MS));
     const interaction = await ai.interactions.create({
       model: this.model,
       system_instruction: CLASSIFIER_SYSTEM_PROMPT,

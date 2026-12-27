@@ -1,6 +1,6 @@
 import { siteConfig } from "@/config/site";
 
-export const CURRENT_VERSION = "0.6.0";
+export const CURRENT_VERSION = "0.6.1";
 export const CURRENT_TAG = `v${CURRENT_VERSION}`;
 
 export type ReleaseChangeCategory = "added" | "improved" | "fixed";
@@ -32,10 +32,47 @@ export function getGitHubReleaseUrl(tag: string): string {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: "0.6.1",
+    tag: "v0.6.1",
+    publishedOn: "2026-12-27",
+    isLatest: true,
+    content: {
+      en: {
+        title: "Reset Checks and SocialData Usage",
+        summary:
+          "Monitor SocialData usage in Admin and keep reset tracking on a 20-minute schedule.",
+        sections: {
+          added: [
+            "SocialData usage shows your account balance, estimated tweet costs, empty searches, and failed searches. It flags low balance and unusually high tweet volume.",
+          ],
+          improved: [
+            "Scheduled reset checks run every 20 minutes. Live Sync shares the search limit with scheduled checks.",
+            "Use Test cached posts in Admin to test classification without making a new SocialData search.",
+            "If classification fails, the tracker can retry with the posts it already retrieved.",
+          ],
+        },
+      },
+      id: {
+        title: "Pengecekan Reset dan Penggunaan SocialData",
+        summary:
+          "Pantau penggunaan SocialData di Admin dan ikuti pengecekan reset setiap 20 menit.",
+        sections: {
+          added: [
+            "SocialData usage menampilkan saldo akun, perkiraan biaya tweet, pencarian tanpa hasil, dan pencarian gagal. Panel ini memberi peringatan saat saldo menipis atau jumlah tweet melonjak.",
+          ],
+          improved: [
+            "Jadwal pengecekan reset berjalan setiap 20 menit. Live Sync berbagi batas pencarian dengan pengecekan terjadwal.",
+            "Gunakan Test cached posts di Admin untuk menguji klasifikasi tanpa pencarian baru ke SocialData.",
+            "Jika klasifikasi gagal, pelacak bisa mencoba lagi dengan tweet yang sudah diambil.",
+          ],
+        },
+      },
+    },
+  },
+  {
     version: "0.6.0",
     tag: "v0.6.0",
     publishedOn: "2026-12-11",
-    isLatest: true,
     content: {
       en: {
         title: "Pocket Mode for Mobile",

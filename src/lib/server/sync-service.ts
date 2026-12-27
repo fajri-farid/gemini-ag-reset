@@ -13,6 +13,7 @@ import type {
   SyncTrigger,
 } from "@/lib/types";
 import {
+  SyncProviderError,
   createSyncRunId,
   describeSyncError,
   logSyncStage,
@@ -43,6 +44,8 @@ export interface RunSyncOptions {
 }
 
 export interface RunSyncResult {
+  paused?: boolean;
+  skipped?: string;
   log: SyncLog;
   savedResets: ResetRecord[];
   dryRun: boolean;
@@ -89,6 +92,8 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
 
   let repo: ResetRepository | undefined;
   let statusLoaded = false;
+  let reserved = false;
+  const completed: string[] = [];
   let publicStatusChanged = false;
   let fetchedCount = 0;
   let skippedCount = 0;
@@ -135,19 +140,59 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
     const status = await repo.getSyncStatus();
     statusLoaded = true;
 
-    beginOperation("search_tweets");
-    const xProvider = options.xProvider ?? createDefaultXDataProvider();
-    const fetchedTweets = await xProvider.fetchNewTweets(
-      siteConfig.targetAccount.username,
-      status.lastSeenTweetId,
-    );
+    let fetchedTweets: FetchedTweet[];
+    let cursor = status.lastSeenTweetId;
+    let replayedAt: number | undefined;
+    if (dryRun) {
+      fetchedTweets = await repo.social.sample();
+      if (!fetchedTweets.length) {
+        return { log: buildLog(), savedResets, dryRun, skipped: "No cached tweets yet. Wait for a live check with new posts." };
+      }
+    } else {
+      const sinceTime = Date.parse(status.lastSucceededAt ?? "");
+      if (!cursor?.match(/^[1-9]\d*$/)) cursor = null;
+      const lease = await repo.social.reserve(
+        context.runId, now().getTime(), Boolean(cursor) || Number.isFinite(sinceTime),
+      );
+      if (lease.skipped) {
+        return { log: buildLog(), savedResets, dryRun, skipped: lease.skipped, paused: lease.paused };
+      }
+      if (lease.uninitialized) {
+        beginOperation("search_tweets");
+        throw new SyncProviderError("missing_config", "Missing tweet cursor and last successful check.");
+      }
+      reserved = true;
+      cursor = lease.cursor ?? cursor;
+      if (lease.replay) {
+        fetchedTweets = lease.replay;
+        replayedAt = lease.checkedAt;
+      } else {
+        beginOperation("search_tweets");
+        const provider = options.xProvider ?? createDefaultXDataProvider();
+        let rawCount: number | undefined;
+        let duplicates = 0;
+        const tweets = await provider.fetchNewTweets(
+          siteConfig.targetAccount.username, cursor, {
+            sinceTime: cursor ? undefined : Math.floor(sinceTime / 1000) - 60,
+            onResponse(raw, repeated) { rawCount = raw; duplicates = repeated; },
+          },
+        );
+        cursor = getHighestTweetId(tweets, cursor);
+        beginOperation("update_sync_status");
+        fetchedTweets = await repo.social.stage(
+          context.runId, tweets, cursor, rawCount ?? tweets.length, duplicates,
+        );
+      }
+    }
     fetchedCount = fetchedTweets.length;
 
     let classifier = options.classifier;
     for (const tweet of fetchedTweets) {
       beginOperation("classify_tweet");
       classifier ??= createDefaultResetClassifier();
-      const classification = await classifier.classify(tweet.tweetText);
+      const remaining = 24_000 - elapsed(startedAt.getTime());
+      if (remaining < 1000) throw new SyncProviderError("timeout", "Classification deferred.");
+      const classification = await classifier.classify(tweet.tweetText, remaining);
       const classifiedKind = normalizeClassifierResetKind(
         classification.kind,
         classification.isReset,
@@ -178,6 +223,7 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
         skippedCount += 1;
       }
 
+      completed.push(tweet.tweetId);
       evaluatedTweets.push({
         tweetId: tweet.tweetId,
         textPreview: toTextPreview(tweet.tweetText),
@@ -192,11 +238,11 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
 
     if (!dryRun) {
       beginOperation("update_sync_status");
-      const checkedAt = now().toISOString();
+      const checkedAt = (replayedAt === undefined ? now() : new Date(replayedAt)).toISOString();
       await repo.updateSyncStatus({
         lastCheckedAt: checkedAt,
         lastSucceededAt: checkedAt,
-        lastSeenTweetId: getHighestTweetId(fetchedTweets, status.lastSeenTweetId),
+        lastSeenTweetId: cursor,
         lastStatus: "ok",
         lastErrorMessage: null,
       });
@@ -217,6 +263,19 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
       });
     } catch (error) {
       reportWarning("update_sync_status", error);
+    }
+  }
+
+  if (repo && reserved) {
+    try {
+      await repo.social.finish(context.runId, completed,
+        failure?.operation === "search_tweets", failure?.upstreamHttpStatus);
+    } catch (error) {
+      if (failure) reportWarning("update_sync_status", error);
+      else {
+        failure = describeSyncError("update_sync_status", error);
+        reportSyncIssue(context, failure);
+      }
     }
   }
 

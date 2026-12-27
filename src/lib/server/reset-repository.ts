@@ -1,4 +1,5 @@
 import "server-only";
+import { SocialStore } from "./social-store";
 import type { Firestore } from "firebase-admin/firestore";
 import { sortResetsDescending } from "@/lib/metrics";
 import { normalizeResetKind, normalizeResetPlans } from "@/lib/reset-meta";
@@ -64,6 +65,7 @@ export interface UpdateSyncStatusPatch {
 export type AppendSyncLogInput = Omit<SyncLog, "id"> & { id?: string };
 
 export interface ResetRepository {
+  readonly social: SocialStore;
   listResets(): Promise<ResetRecord[]>;
   getReset(tweetId: string): Promise<ResetRecord | null>;
   upsertReset(input: UpsertResetInput): Promise<ResetRecord>;
@@ -137,6 +139,7 @@ function toIsoString(value: unknown, fallback: string): string {
 }
 
 export class InMemoryResetRepository implements ResetRepository {
+  readonly social = new SocialStore();
   private readonly resets = new Map<string, ResetRecord>();
   private syncStatus: SyncStatus;
   private syncLogs: SyncLog[] = [];
@@ -256,7 +259,10 @@ export class InMemoryResetRepository implements ResetRepository {
 }
 
 export class FirestoreResetRepository implements ResetRepository {
-  constructor(private readonly db: Firestore) {}
+  readonly social: SocialStore;
+  constructor(private readonly db: Firestore) {
+    this.social = new SocialStore(db);
+  }
 
   private mapResetDoc(
     docId: string,
@@ -412,18 +418,12 @@ export class FirestoreResetRepository implements ResetRepository {
   }
 
   async updateSyncStatus(patch: UpdateSyncStatusPatch): Promise<SyncStatus> {
-    const current = await this.getSyncStatus();
-    const nextStatus: SyncStatus = {
-      ...current,
-      ...patch,
-    };
-
-    await this.db
-      .collection(COLLECTIONS.syncStatus)
-      .doc(SYNC_STATUS_DOC_ID)
-      .set(nextStatus);
-
-    return nextStatus;
+    const ref = this.db.collection(COLLECTIONS.syncStatus).doc(SYNC_STATUS_DOC_ID);
+    await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      tx.set(ref, snap.exists ? patch : { ...createDefaultSyncStatus(), ...patch }, { merge: true });
+    });
+    return this.getSyncStatus();
   }
 
   async appendSyncLog(input: AppendSyncLogInput): Promise<SyncLog> {

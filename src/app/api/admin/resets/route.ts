@@ -38,12 +38,13 @@ export async function GET(request: Request) {
   }
 
   const repo = getResetRepository();
-  const [resets, syncStatus] = await Promise.all([
+  const [resets, syncStatus, usage] = await Promise.all([
     repo.listResets(),
     repo.getSyncStatus(),
+    repo.social.usage().catch(() => null),
   ]);
 
-  return NextResponse.json({ resets, syncStatus }, {
+  return NextResponse.json({ resets, syncStatus, usage }, {
     headers: { "Cache-Control": "private, no-store" },
   });
 }

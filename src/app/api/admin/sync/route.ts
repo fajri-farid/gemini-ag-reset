@@ -16,6 +16,8 @@ const TriggerSyncSchema = z.object({
   dryRun: z.boolean().optional().default(false),
 });
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const context = { runId: createSyncRunId(), trigger: "admin" } as const;
   let auth: Awaited<ReturnType<typeof verifyAdminRequest>>;
@@ -59,7 +61,8 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({
-    ok: result.log.status === "ok",
+    ok: !result.paused && result.log.status === "ok",
+    skipped: result.skipped,
     runId: result.log.id,
     dryRun,
     log: result.log,

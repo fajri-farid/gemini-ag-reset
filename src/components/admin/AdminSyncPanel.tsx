@@ -153,8 +153,7 @@ export function AdminSyncPanel({
             Pipeline & Sync Controls
           </h2>
           <p className="mt-0.5 text-sm text-ink-muted">
-            Trigger SocialData + Gemini Flash classification manually or run a
-            non-destructive Dry-Run test.
+            Live Sync shares the scheduled search limit. Dry-Run sends up to three cached posts to Gemini without searching X.
           </p>
         </div>
 
@@ -173,7 +172,7 @@ export function AdminSyncPanel({
             <span>
               {isSyncing && syncingMode === "dry_run"
                 ? "Running Dry-Run..."
-                : "Run Dry-Run Test"}
+                : "Test cached posts"}
             </span>
           </button>
 

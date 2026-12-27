@@ -57,10 +57,12 @@ describe("SocialDataXProvider", () => {
       fetchImpl: mockFetch,
     });
 
+    const onResponse = vi.fn();
     const tweets = await provider.fetchNewTweets(
       "@_mohansolo",
-      "1860000000000000100",
+      "1860000000000000100", { onResponse },
     );
+    expect(onResponse).toHaveBeenCalledWith(5, 1);
 
     expect(capturedAuth).toBe("Bearer socialdata-test-key");
     const parsedUrl = new URL(capturedUrl);
@@ -91,7 +93,6 @@ describe("SocialDataXProvider", () => {
     const provider = new SocialDataXProvider({
       apiKey: "secret-socialdata-key",
       fetchImpl: mockFetch,
-      retryDelayMs: 0,
     });
 
     await expect(provider.fetchNewTweets("_mohansolo")).rejects.toMatchObject({
@@ -99,64 +100,14 @@ describe("SocialDataXProvider", () => {
       upstreamHttpStatus: status,
       message: `SocialData API responded with HTTP ${status}`,
     });
-    expect(mockFetch).toHaveBeenCalledTimes(status >= 500 ? 2 : 1);
-  });
-
-  it("retries once after HTTP 500 with a 2.5s delay and succeeds", async () => {
-    vi.useFakeTimers();
-    const mockFetch = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response("upstream error", { status: 500 }))
-      .mockResolvedValueOnce(Response.json({ tweets: [] }));
-
-    const provider = new SocialDataXProvider({
-      apiKey: "socialdata-test-key",
-      fetchImpl: mockFetch,
-    });
-
-    const promise = provider.fetchNewTweets("_mohansolo");
-    await vi.advanceTimersByTimeAsync(2_499);
     expect(mockFetch).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(promise).resolves.toEqual([]);
-    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
-  it("retries once after a fast network error and succeeds", async () => {
-    const mockFetch = vi
-      .fn<typeof fetch>()
-      .mockRejectedValueOnce(new Error("transient-network-error"))
-      .mockResolvedValueOnce(Response.json({ tweets: [] }));
-
-    const provider = new SocialDataXProvider({
-      apiKey: "socialdata-test-key",
-      fetchImpl: mockFetch,
-      retryDelayMs: 0,
-    });
-
-    await expect(provider.fetchNewTweets("_mohansolo")).resolves.toEqual([]);
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-  });
-
-  it("skips retry when the first attempt already took >= 11s", async () => {
-    const now = vi.fn().mockReturnValueOnce(1_000).mockReturnValueOnce(12_000);
-    const mockFetch = vi.fn<typeof fetch>(async () =>
-      new Response("upstream error", { status: 500 }),
-    );
-
-    const provider = new SocialDataXProvider({
-      apiKey: "socialdata-test-key",
-      fetchImpl: mockFetch,
-      retryDelayMs: 0,
-      now,
-    });
-
-    await expect(provider.fetchNewTweets("_mohansolo")).rejects.toMatchObject({
-      code: "upstream_error",
-      upstreamHttpStatus: 500,
-    });
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+  it("bounds the search when the cursor is missing", async () => {
+    const request = vi.fn<typeof fetch>(async () => Response.json({ tweets: [] }));
+    const provider = new SocialDataXProvider({ apiKey: "test", fetchImpl: request });
+    await provider.fetchNewTweets("_mohansolo", null, { sinceTime: 123 });
+    expect(decodeURIComponent(String(request.mock.calls[0][0]))).toContain("since_time:123");
   });
 
   it.each(["not JSON", "{}", '{"tweets":null}'])(
@@ -194,7 +145,6 @@ describe("SocialDataXProvider", () => {
     const provider = new SocialDataXProvider({
       apiKey: "socialdata-test-key",
       fetchImpl: mockFetch,
-      retryDelayMs: 0,
     });
 
     await expect(provider.fetchNewTweets("_mohansolo")).rejects.toMatchObject({ code: "timeout" });
@@ -206,7 +156,6 @@ describe("SocialDataXProvider", () => {
     const provider = new SocialDataXProvider({
       apiKey: "socialdata-test-key",
       fetchImpl: async () => { throw new Error("untrusted-network-detail"); },
-      retryDelayMs: 0,
     });
 
     await expect(provider.fetchNewTweets("_mohansolo")).rejects.toMatchObject({

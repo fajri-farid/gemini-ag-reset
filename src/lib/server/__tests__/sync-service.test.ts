@@ -28,7 +28,7 @@ describe("runSync", () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it("updates lastCheckedAt, revalidates, and logs ok with no new tweets", async () => {
-    const repo = new InMemoryResetRepository();
+    const repo = new InMemoryResetRepository({ syncStatus: { lastSeenTweetId: "1" } });
     const archiveInvalidations: boolean[] = [];
 
     const result = await runSync({
@@ -59,7 +59,7 @@ describe("runSync", () => {
   });
 
   it("saves qualifying tweets (>= 0.85), skips low-confidence/non-reset tweets, and advances lastSeenTweetId", async () => {
-    const repo = new InMemoryResetRepository();
+    const repo = new InMemoryResetRepository({ syncStatus: { lastSeenTweetId: "1" } });
     const archiveInvalidations: boolean[] = [];
 
     const tweets = [
@@ -230,7 +230,7 @@ describe("runSync", () => {
   });
 
   it("identifies a failed Firestore status read before any provider request", async () => {
-    const repo = new InMemoryResetRepository();
+    const repo = new InMemoryResetRepository({ syncStatus: { lastSeenTweetId: "1" } });
     const provider = { fetchNewTweets: vi.fn<XDataProvider["fetchNewTweets"]>() };
     vi.spyOn(repo, "getSyncStatus").mockRejectedValueOnce({ code: 7 });
 
@@ -246,7 +246,7 @@ describe("runSync", () => {
   });
 
   it("reports a failed log write even when the reset check succeeded", async () => {
-    const repo = new InMemoryResetRepository();
+    const repo = new InMemoryResetRepository({ syncStatus: { lastSeenTweetId: "1" } });
     vi.spyOn(repo, "appendSyncLog").mockRejectedValueOnce(new Error("log failed"));
 
     const result = await runSync({
@@ -262,6 +262,7 @@ describe("runSync", () => {
 
   it("records gemini error without overwriting existing resets", async () => {
     const repo = new InMemoryResetRepository({
+      syncStatus: { lastSeenTweetId: "1860000000000000100" },
       resets: [
         {
           tweetId: "1860000000000000100",
@@ -311,23 +312,17 @@ describe("runSync", () => {
         lastStatus: "ok",
       },
     });
+    await repo.social.reserve("seed", Date.now());
+    await repo.social.stage("seed", [
+      makeTweet("1860000000000000400", "Quota reset is live!", "2026-11-26T11:00:00.000Z"),
+    ], "1860000000000000400", 1, 0);
+    await repo.social.finish("seed", [], false);
     let revalidated = false;
-
     const result = await runSync({
       trigger: "admin_dry_run",
       dryRun: true,
       repository: repo,
-      xProvider: {
-        async fetchNewTweets() {
-          return [
-            makeTweet(
-              "1860000000000000400",
-              "Quota reset is live!",
-              "2026-11-26T11:00:00.000Z",
-            ),
-          ];
-        },
-      },
+      xProvider: { fetchNewTweets: async () => { throw new Error("Unexpected search"); } },
       classifier: {
         async classify() {
           return {
@@ -366,7 +361,7 @@ describe("runSync", () => {
   });
 
   it("persists classified banked kind and normalized target plans", async () => {
-    const repo = new InMemoryResetRepository();
+    const repo = new InMemoryResetRepository({ syncStatus: { lastSeenTweetId: "1" } });
     const result = await runSync({
       trigger: "cron",
       repository: repo,
